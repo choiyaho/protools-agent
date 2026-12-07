@@ -1525,6 +1525,23 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 내가 확인한 것 (학생):
 결정 (학생): 유지 / 되돌림 / 수정 요청
 
+### Task 3 — 가짜 세션 생성기: 리뷰 반영 (2026-12-07, MacBook Air)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `demo/make_session.py`만. `tests/`는 고치지 않았다.
+- 한 일: 코드 리뷰(커밋 849538b) 지적을 반영했다. ① `session.missing` 빈 목록 허용 (E01·E10·E11 "빠진 파일 없음", Task 4 `--check` 17개 조건) ② `id`·`session.name`·`item`에 `/`·`..`·절대 경로 거부 (`_plain`) ③ `folders.*.files[]`의 오디오 값도 양의 정수 검사 ④ `input_mode: text`에서 `session_info.txt` 미생성을 `shortcut:` 주석으로 표시.
+- 가정:
+  - ④는 `text`를 거부하지 않고 주석만 달았다. 거부하면 Task 4의 E16 `--check`가 막혀 PLAN과 어긋난다. 실제 생성은 Task 10에서.
+  - `id`는 YAML에서 숫자로 읽혀도 `str()`로 보고 검사한다.
+- **테스트 세션에 요청할 것 (학생 결정):** `check_scenario`·CLI `--check` 테스트가 없다. 예: `missing: []` 시나리오가 `--check` OK, `item: "../x.wav"`가 오류. 규칙 11에 따라 구현 세션에서는 쓰지 않았다.
+- 확인 방법과 기대 결과: `.venv/bin/pytest -q` → 10 passed / flake8 출력 없음
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest -q` → `10 passed in 0.57s`
+  - `.venv/bin/flake8 --max-line-length 120 demo/make_session.py` → 출력 없음, `rc=0`
+  - scratchpad에서 `check_scenario` 직접 호출: `missing: []` + online 1개 → `[]`, 생성된 `snapshot.missing` → `[]` / `item: "../../x.wav"` → `item은 경로 구분자 없는 파일 이름이어야 함` / `id: /tmp/foo` → `id는 경로 구분자 없는 이름이어야 함` / `name: ".."` → `session.name은 경로 구분자 없는 이름이어야 함` / 파일 `samples: "10"` → `samples가 양의 정수가 아님` / `mini()` → `[]`
+- 커밋 메시지 제안: `fix(demo): 가짜 세션 생성기의 시나리오 형식 검사 보완` (본문: 빈 missing 허용, 이름 경로 탈출 차단, 파일 항목 오디오 값 타입 검사, text 모드 shortcut 주석)
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
 ## 9. 메모 — 영상·README 재료
 
 - 효과적이었던 방법 후보:

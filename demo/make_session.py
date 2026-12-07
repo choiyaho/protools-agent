@@ -44,16 +44,20 @@ def check_scenario(s: dict) -> list[str]:
     for k in ("id", "symptom", "session", "folders", "answer_key", "responses"):
         if k not in s:
             errs.append(f"필수 필드 없음: {k}")
+    if "id" in s and not _plain(s["id"]):
+        errs.append("id는 경로 구분자 없는 이름이어야 함")
     sess = s.get("session") or {}
     if not isinstance(sess, dict):
         return errs + ["session이 매핑이 아님"]
     if not sess.get("name"):
         errs.append("session.name 없음")
+    elif not _plain(sess["name"]):
+        errs.append("session.name은 경로 구분자 없는 이름이어야 함")
     if not isinstance(sess.get("sample_rate"), int):
         errs.append("session.sample_rate가 정수가 아님")
     missing = sess.get("missing")
-    if not isinstance(missing, list) or not missing:
-        errs.append("session.missing이 비었거나 목록이 아님")
+    if not isinstance(missing, list):  # 빈 목록은 허용 (E01·E10·E11: 빠진 파일 없음)
+        errs.append("session.missing이 목록이 아님")
         missing = []
     known_items = {}
     for i, m in enumerate(missing):
@@ -100,6 +104,9 @@ def check_scenario(s: dict) -> list[str]:
                 errs.append(f"{w}: same_as 대상 없음: {fl['same_as']}")
             if "same_as" not in fl and not all(k in fl for k in AUDIO_FIELDS):
                 errs.append(f"{w}: same_as가 없으면 {AUDIO_FIELDS} 모두 필요")
+            for k in AUDIO_FIELDS:
+                if k in fl and (not isinstance(fl[k], int) or fl[k] <= 0):
+                    errs.append(f"{w}: {k}가 양의 정수가 아님")
             if "bit_depth" in fl and fl["bit_depth"] not in SUBTYPES:
                 errs.append(f"{w}: bit_depth는 16/24/32")
     return errs
@@ -111,12 +118,20 @@ def _check_audio(m, where: str) -> list[str]:
     errs = []
     if not m.get("item"):
         errs.append(f"{where}: item 없음")
+    elif not _plain(m["item"]):
+        errs.append(f"{where}: item은 경로 구분자 없는 파일 이름이어야 함")
     for k in AUDIO_FIELDS:
         if not isinstance(m.get(k), int) or m.get(k) <= 0:
             errs.append(f"{where}: {k}가 양의 정수가 아님")
     if m.get("bit_depth") not in SUBTYPES:
         errs.append(f"{where}: bit_depth는 16/24/32")
     return errs
+
+
+def _plain(v) -> bool:
+    """경로로 붙여도 폴더 밖으로 나가지 않는 이름인가 (`/`, `..`, 절대 경로 거부)."""
+    v = str(v)
+    return v not in ("", ".", "..") and Path(v).name == v
 
 
 # ---------------------------------------------------------------- 생성
@@ -180,6 +195,7 @@ def make_session(scenario: dict, out_root: Path) -> Path:
         "symptom": scenario["symptom"],
         "session_path": str(ptx),
         "input_mode": scenario.get("input_mode", "fake"),
+        # shortcut: input_mode text여도 session_info.txt를 만들지 않음 (DESIGN 11.2), Task 10에서 추가
         "session_text_path": None,
         "allowed_folders": allowed,
         "limits": dict(DEFAULT_LIMITS),
