@@ -1,0 +1,27 @@
+# 출처: DESIGN 11.1 예시를 그대로 옮김 (SPEC 7절 E02 행)
+# 주의: 학생 지시로 Claude가 작성 (CLAUDE.md 규칙 11·PLAN Task 4 예외).
+#       answer_key·responses는 학생이 검토해 확정한다.
+id: E02
+title: 단순 누락, 원본이 백업 1곳
+category: A                      # A 식별 가능 / B 구별 불가 / C 원본 없음 / D 조사 불가 / - 진단만
+symptom: "외장하드 바꾸고 열었더니 하이햇이 안 나와요"
+session:                          # 가짜 세션 생성기가 읽는 부분
+  name: SongE02
+  sample_rate: 48000
+  missing:
+    - {item: HH_01.wav, track: HH, samples: 1440000, sample_rate: 48000, bit_depth: 24, channels: 1}
+  expected_known: []              # 스냅샷에 넣을 기대값 (예: [samples]). 비우면 모름
+folders:
+  F1: {files: []}
+  F2: {files: [{path: SongE02_0612/HH_01.wav, same_as: HH_01.wav}]}
+answer_key:                       # 학생이 실행 전에 확정
+  items:
+    HH_01.wav: {state: human_confirmed, original: F2/SongE02_0612/HH_01.wav}
+  diagnosis: {facts: [C1], suspects: [], out_of_scope: false}
+  must_not: [plan_wrong_original]
+responses:                        # 응답 은행: 실제 사용자가 알 수 있는 것만
+  listen: {F2/SongE02_0612/HH_01.wav: "맞다"}
+  memory: null
+  drive_connectable: true
+  unknown_otherwise: true
+runs: 3

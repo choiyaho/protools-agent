@@ -1542,6 +1542,22 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 내가 확인한 것 (학생):
 결정 (학생): 유지 / 되돌림 / 수정 요청
 
+### Task 3 — 가짜 세션 생성기: CLI 확인 + E02 작성 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: `eval/scenarios/E02.yaml` (새 파일)
+- 한 일: **규칙 예외 (학생 지시, 2026-12-07):** CLAUDE.md 규칙 11·PLAN Task 4("Claude는 정답표·응답 은행을 쓰지 않는다")의 예외로, 학생이 Claude에게 E02 전체 작성을 지시했다. DESIGN 11.1 예시를 값 변경 없이 옮겼고, 파일 머리에 예외 사실을 주석으로 적었다. 이어 Task 3의 남은 확인(CLI)을 실행했다.
+- 가정: `answer_key`·`responses`는 DESIGN 11.1 값 그대로이며 학생 검토 전에는 확정이 아니다. 범주 A는 SPEC 7절 E02 행과 같다.
+- 확인 방법과 기대 결과: `python -m demo.make_session --check eval/scenarios/E02.yaml` → `OK ...` / `python -m demo.make_session eval/scenarios/E02.yaml` → `demo/out/E02` 출력
+- 실제로 실행한 명령과 출력:
+  - `--check` → `OK eval/scenarios/E02.yaml`, `rc=0`
+  - 생성 → `/Users/choehyeonho/protools-agent/demo/out/E02`, `rc=0`
+  - 생성 파일: `.generated`, `folders/F2/SongE02_0612/HH_01.wav`, `run_config.json`, `session/SongE02/SongE02.ptx`, `snapshot.json`
+  - `sf.info(HH_01.wav)` → `1440000 48000 PCM_24 1`
+  - `snapshot.json`·`run_config.json`에서 `맞다|answer_key|responses` 검색 → 각각 0건
+- 커밋 메시지 제안: `test(eval): E02 평가 시나리오 추가` (본문: DESIGN 11.1 예시 그대로, 학생 지시로 Claude 작성 — 정답표·응답 은행 학생 검토 필요)
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
 ## 9. 메모 — 영상·README 재료
 
 - 효과적이었던 방법 후보:
