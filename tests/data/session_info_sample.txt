@@ -1,0 +1,277 @@
+SESSION NAME:	Demo Song
+SAMPLE RATE:	48000.000000
+BIT DEPTH:	24-bit
+SESSION START TIMECODE:	00:00:00:00
+TIMECODE FORMAT:	30 Frame
+# OF AUDIO TRACKS:	22
+# OF AUDIO CLIPS:	30
+# OF AUDIO FILES:	23
+
+
+O N L I N E  F I L E S  I N  S E S S I O N
+Filename              	Location
+Gtr Dbl L_1.wav     	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Dbl R_1.wav     	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Lead 1_1.wav	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Lead 2_1.wav	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Rhy L_1.wav       	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Rhy R_1.wav       	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Lead 3_1.wav	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Fx L_1.wav	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Fx R_1.wav	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Lead 4_1.wav	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Lead 5_1.wav 	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Line_1.wav         	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Solo L_1.wav       	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Solo R_1.wav       	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Gtr Main_1.wav              	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Synth Back_1.wav        	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Keys L_1.wav         	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Keys Full_1.wav      	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Synth_1.wav             	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Keys Dub_1.wav       	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+
+
+O F F L I N E  F I L E S  I N  S E S S I O N
+Filename              	Location
+Drum Guide_1.wav    	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+Bass DI_1.wav            	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+한글 드럼_1.wav     	Macintosh HD:Users:user:Music:Demo Song:Audio Files:
+
+
+O N L I N E  C L I P S  I N  S E S S I O N
+CLIP NAME           	Source File
+Gtr Rhy L_1         	Gtr Rhy L_1.wav
+Gtr Rhy R_1         	Gtr Rhy R_1.wav
+Gtr Dbl L_1       	Gtr Dbl L_1.wav
+Gtr Dbl R_1       	Gtr Dbl R_1.wav
+Gtr Lead 1_1  	Gtr Lead 1_1.wav
+Gtr Lead 2_1  	Gtr Lead 2_1.wav
+Gtr Lead 3_1.L	Gtr Lead 3_1.wav	[1]
+Gtr Lead 3_1.R	Gtr Lead 3_1.wav	[2]
+Gtr Lead 4_1  	Gtr Lead 4_1.wav
+Gtr Lead 5_1   	Gtr Lead 5_1.wav
+Gtr Line_1           	Gtr Line_1.wav
+Gtr Solo L_1         	Gtr Solo L_1.wav
+Gtr Solo R_1         	Gtr Solo R_1.wav
+Gtr Fx L_1  	Gtr Fx L_1.wav
+Gtr Fx R_1  	Gtr Fx R_1.wav
+Gtr Main_1.L              	Gtr Main_1.wav	[1]
+Gtr Main_1.R              	Gtr Main_1.wav	[2]
+Synth_1.L             	Synth_1.wav	[1]
+Synth_1.R             	Synth_1.wav	[2]
+Keys Full_1.L      	Keys Full_1.wav	[1]
+Keys Full_1.R      	Keys Full_1.wav	[2]
+Synth Back_1          	Synth Back_1.wav
+Keys L_1.L         	Keys L_1.wav	[1]
+Keys L_1.R         	Keys L_1.wav	[2]
+Keys Dub_1.L       	Keys Dub_1.wav	[1]
+Keys Dub_1.R       	Keys Dub_1.wav	[2]
+
+
+O F F L I N E  C L I P S  I N  S E S S I O N
+CLIP NAME           	Source File
+Drum Guide_1      	Drum Guide_1.wav
+Bass DI_1              	Bass DI_1.wav
+한글 드럼_1.L     	한글 드럼_1.wav	[1]
+한글 드럼_1.R     	한글 드럼_1.wav	[2]
+
+
+T R A C K  L I S T I N G
+TRACK NAME:	DRUMS  (Stereo)
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	한글 드럼_1.L               	             0	      12845792	      12845792	Unmuted
+
+
+2       	1       	한글 드럼_1.R               	             0	      12845792	      12845792	Unmuted
+
+
+TRACK NAME:	Bass DI_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Bass DI_1                        	             0	      12649184	      12649184	Unmuted
+
+
+TRACK NAME:	Gtr Rhy L_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Rhy L_1                   	             0	      12747488	      12747488	Unmuted
+
+
+TRACK NAME:	Gtr Rhy R_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Rhy R_1                   	             0	      12747488	      12747488	Unmuted
+
+
+TRACK NAME:	Gtr Dbl L_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Dbl L_1                 	             0	      10617568	      10617568	Unmuted
+
+
+TRACK NAME:	Gtr Dbl R_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Dbl R_1                 	             0	      10617568	      10617568	Unmuted
+
+
+TRACK NAME:	Gtr Lead 1_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Lead 1_1            	             0	      12616416	      12616416	Unmuted
+
+
+TRACK NAME:	Gtr Lead 2_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Lead 2_1            	             0	      12747488	      12747488	Unmuted
+
+
+TRACK NAME:	Gtr Lead 3_1 (Stereo)
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Lead 3_1.L          	             0	       7045856	       7045856	Unmuted
+
+
+2       	1       	Gtr Lead 3_1.R          	             0	       7045856	       7045856	Unmuted
+
+
+TRACK NAME:	Gtr Lead 4_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Lead 4_1            	             0	      12583648	      12583648	Unmuted
+
+
+TRACK NAME:	Gtr Lead 5_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Lead 5_1             	             0	      12583648	      12583648	Unmuted
+
+
+TRACK NAME:	Gtr Line_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Line_1                     	             0	      12616416	      12616416	Unmuted
+
+
+TRACK NAME:	Gtr Solo L_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Solo L_1                   	             0	      12550880	      12550880	Unmuted
+
+
+TRACK NAME:	Gtr Solo R_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Solo R_1                   	             0	      12583648	      12583648	Unmuted
+
+
+TRACK NAME:	Gtr Fx L_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Fx L_1            	             0	       6718176	       6718176	Unmuted
+
+
+TRACK NAME:	Gtr Fx R_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Fx R_1            	             0	       6849248	       6849248	Unmuted
+
+
+TRACK NAME:	Gtr Main_1 (Stereo)
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Gtr Main_1.L                        	             0	      12747488	      12747488	Unmuted
+
+
+2       	1       	Gtr Main_1.R                        	             0	      12747488	      12747488	Unmuted
+
+
+TRACK NAME:	Synth_1 (Stereo)
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Synth_1.L                       	             0	      12485344	      12485344	Unmuted
+
+
+2       	1       	Synth_1.R                       	             0	      12485344	      12485344	Unmuted
+
+
+TRACK NAME:	Keys Full_1 (Stereo)
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Keys Full_1.L                	             0	      12518112	      12518112	Unmuted
+
+
+2       	1       	Keys Full_1.R                	             0	      12518112	      12518112	Unmuted
+
+
+TRACK NAME:	Synth Back_1
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Synth Back_1                    	             0	      12518112	      12518112	Unmuted
+
+
+TRACK NAME:	Keys L_1 (Stereo)
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Keys L_1.L                   	             0	       6030048	       6030048	Unmuted
+
+
+2       	1       	Keys L_1.R                   	             0	       6030048	       6030048	Unmuted
+
+
+TRACK NAME:	Keys Dub_1 (Stereo)
+COMMENTS:	
+USER DELAY:	0 Samples
+STATE: Hidden 
+CHANNEL 	EVENT   	CLIP NAME                     	START TIME    	END TIME      	DURATION      	STATE
+1       	1       	Keys Dub_1.L                 	             0	      12714720	      12714720	Unmuted
+
+
+2       	1       	Keys Dub_1.R                 	             0	      12714720	      12714720	Unmuted
+
+

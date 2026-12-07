@@ -2,7 +2,7 @@
 
 `docs/SPEC.md`를 코드로 옮기기 위한 형식과 규칙이다. SPEC이 "무엇을"이라면 이 문서는 "어떤 모양으로"다.
 
-- **버전:** 1 · 2026-12-06 (12/07: 구조 정리, 내용 같음)
+- **버전:** 1 · 2026-12-06 (12/07: 구조 정리. SPIKE 결과·G1 결정 반영: 2.2, 3, 5.2)
 - **기본 생각:** 스파이크 전이라 Pro Tools에서 실제로 무엇이 나오는지는 모른다. 그래서 **모든 입력을 공통 형식(세션 스냅샷)으로 바꾼 뒤** 나머지 코드가 그 형식만 보게 한다. 스파이크 결과에 따라 바뀌는 곳은 어댑터뿐이다.
 - **표시:** **[기본값]** = 이 문서가 정한 값, 바꿔도 됨 / **[스파이크 후]** = 스파이크 결과로 채움
 
@@ -92,13 +92,14 @@ run_config.json ──┐
   "online": [
     {"name": "BASS_01.wav", "path": "/Volumes/Work/SongX/Audio Files/BASS_01.wav", "track": "BASS"}
   ],
-  "unavailable": ["expected.samples", "expected.file_id", "source_ranges"]
+  "unavailable": ["expected.samples", "expected.sample_rate", "expected.bit_depth", "expected.channels", "source_ranges"]
 }
 ```
 
 - `item_id`는 SPEC F4의 (원래 이름, 원래 경로)에 매긴 번호다. 읽을 때 한 번 매기고 끝까지 쓴다.
 - 얻지 못한 필드는 `null`로 두고, 그 이름을 `unavailable`에 넣는다. 검사·판정은 이 목록을 보고 해당 검사를 끈다.
-- `track`, `clip_max_samples`, `source_ranges`는 세션 텍스트의 클립·EDL에서 얻을 수 있을 때만 **[스파이크 후]**.
+- `track`, `clip_max_samples`는 세션 텍스트의 클립 목록(Source File)·트랙 EDL(CLIP NAME, DURATION 샘플)에서 얻는다. `source_ranges`는 Pro Tools가 주지 않아 항상 `null`이다 (SPIKE 4단계).
+- `expected.samples`·포맷 값은 Pro Tools가 주지 않아 항상 `null`이다. `expected.file_id`는 PTSL 입력이면 `get_file_location`의 `file_id`로 채우고, 텍스트 입력이면 `null` + `unavailable`에 넣는다.
 
 ### 2.3 Candidate (후보 하나)
 
@@ -134,14 +135,15 @@ run_config.json ──┐
 
 | 파일 | 하는 일 |
 |---|---|
-| `adapters/ptsl.py` | 세션 열기 → 읽기 → 저장 없이 닫기 → SessionSnapshot |
+| `adapters/ptsl.py` | 사용자가 열어 둔 세션 확인 → 읽기 → SessionSnapshot (열기·닫기 없음) |
 | `adapters/sessiontext.py` | Session Info 텍스트 → SessionSnapshot |
 | `adapters/fake.py` | 가짜 세션 폴더의 `snapshot.json`을 그대로 읽음 |
 | `adapters/audiofile.py` | 후보 파일의 헤더 측정 + sha256 + 미리듣기 바이트 |
 
 **어댑터별 주의**
-- `ptsl.py`: 열린 세션이 있으면 읽지 않고 `{"error": "session_open"}` 반환. 저장·편집 메서드는 만들지 않는다. 메서드 이름·필터 값은 **[스파이크 후]** (`SPIKE.md`)
-- `sessiontext.py`: 형식은 **[스파이크 후]**. 스파이크에서 저장한 실제 텍스트를 테스트 입력으로 쓴다
+- `ptsl.py`: 세션을 열거나 닫지 않는다 (SPEC F2). 열린 세션이 없으면(`CommandError` ErrType 106 `PT_NoOpenedSession`) `{"error": "no_session"}`, 열린 세션 경로가 입력 `.ptx`와 다르면 `{"error": "wrong_session"}`을 돌려주고 읽지 않는다. Pro Tools가 꺼져 있으면(gRPC `UNAVAILABLE`) `connect_failed`. 저장·편집 메서드는 만들지 않는다.
+  - 쓰는 메서드 (모두 읽기): `Engine(company_name, application_name)`, `session_path()`, `session_name()`, `session_sample_rate()`, `get_file_location([Offline_Files|Online_Files|All_Files])` (`path`, `info.is_online`, `file_id`), `export_session_as_text()`에 `include_file_list/clip_list/track_edls`, `all_tracks`, `time_type("samples")` → `export_string()`
+- `sessiontext.py`: 형식은 SPIKE 결과(`tests/data/session_info_sample.txt`). 탭 구분, 절 머리 "O N L I N E  F I L E S  I N  S E S S I O N" 식, 경로는 HFS 콜론 형식(`Macintosh HD:Users:...:Audio Files:`)이라 POSIX로 바꾼다. 내보낸 시각이 없어 `read_at`은 입력 받은 시각을 쓴다. UTF-8이 아니거나 이름이 `_`로 깨졌으면 오류로 돌려준다
 - `fake.py`: 스파이크 전에도 전 과정을 개발·평가할 수 있게 한다
 - `audiofile.py`: `soundfile`로 WAV·AIFF 모두 (표준 `wave`는 32-bit float WAV를 못 읽는다). 읽기 전용
 
@@ -207,6 +209,8 @@ judge(item, cand, human_answers):
   if human_answers에 (item, cand)의 확인 + basis 있음:                   return human_confirmed
   return condition_match(warnings)
 ```
+
+- SPIKE 결과(2026-12-07): `expected.samples`·포맷·`source_ranges`가 없어 B1·B2는 꺼지고 B2-weak만 쓴다. 후보 파일의 `file_id`를 읽을 방법이 아직 없어 `identity` 승격은 지금 도달하지 않는다. 확정은 `human_confirmed`로만 한다 (PLAN 7절).
 
 - W4는 **전체 후보 목록**으로 계산한다. 페이지와 상관없다.
 - 모델은 `verdict`를 바꿀 수 없다. `inspect_candidate`가 이 함수의 결과만 돌려준다.

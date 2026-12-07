@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project (CLAUDE.md: 커밋하지 않는 것)
+spike/out/
+runs/
+demo/out/
+*.mp4
+*.mov
+.DS_Store

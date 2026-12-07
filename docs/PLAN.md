@@ -70,8 +70,8 @@
 | # | 태스크 | 누가 | 날짜 | 끝났다는 증거 | 상태 |
 |---|---|---|---|---|---|
 | 0 | 저장소 시작·결정 일정·질문 보내기 | 학생 | 12/07 | 2절 점검 | 대기 |
-| 1 | 환경 | Claude | 12/07 | `pytest -q` → 2 passed | 대기 |
-| 2 | 기술 스파이크 + 관문 G1 | 학생 + Claude | 12/07 | SPIKE 8절 표 빈칸 없음, G1 결정 기록 | 대기 |
+| 1 | 환경 | Claude | 12/07 | `pytest -q` → 2 passed | 완료 |
+| 2 | 기술 스파이크 + 관문 G1 | 학생 + Claude | 12/07 | SPIKE 8절 표 빈칸 없음, G1 결정 기록 | 완료 |
 | 3 | 가짜 세션 생성기 | Claude | 12/08 | Task 3 테스트 통과 | 대기 |
 | 4 | 평가 시나리오 E01–E17·정답표 | **학생** | 12/08 | `--check` 17개 OK | 대기 |
 | 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 대기 |
@@ -754,17 +754,19 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
 **인터페이스 (만듦)**
 - `parse_session_text(text: str, session_path: str) -> dict`
-  - SessionSnapshot (`source: "text"`). 내보낸 시각을 `read_at`에, 없으면 None + `unavailable`에 `"read_at"`
+  - SessionSnapshot (`source: "text"`). Pro Tools 텍스트에는 내보낸 시각이 없다(SPIKE 6단계). `read_at`은 None + `unavailable`에 `"read_at"`
 - `read_via_ptsl(session_path: str, *, engine_factory=None, timeout_s: int = 30) -> dict`
-  - SessionSnapshot 또는 `{"error": "connect_failed"|"session_open"|"timeout"|"read_failed", "detail": str}`
+  - SessionSnapshot 또는 `{"error": "connect_failed"|"no_session"|"wrong_session"|"timeout"|"read_failed", "detail": str}`
+  - 세션을 열거나 닫지 않는다 (G1). 열린 세션 경로가 `session_path`와 다르면 `wrong_session`
 - `read_snapshot(config: dict) -> dict`
   - `input_mode`(`ptsl`·`text`·`fake`)별로 읽는다
   - 모든 모드에서 `session.ptx_sha256`·`ptx_mtime`을 채우고 이름·경로를 NFC로
 
 **구현 메모**
-- PTSL 메서드는 Task 2에서 확인한 것만 쓴다 (열기·읽기·`close_session(save_on_close=False)`)
-- 열기에서 호출이 멈췄다면 열지 않고 "사용자가 열고 Skip All → 읽기만"으로 (G1)
-- 경로가 HFS(콜론) 형식이면 POSIX로 바꾼다 (Task 2에서 확인)
+- PTSL 메서드는 Task 2에서 확인한 읽기 메서드만 쓴다 (DESIGN 3절 목록). `open_session`·`close_session`·`save_session`은 쓰지 않는다
+- G1 결정: 사용자가 열고 Skip All → 에이전트는 읽기만. 세션이 없으면 `PT_NoOpenedSession`(ErrType 106) → `no_session`
+- 텍스트의 경로는 HFS(콜론) 형식이라 POSIX로 바꾼다. PTSL `path`는 이미 POSIX
+- 한글은 NFD로 온다 → NFC로
 
 **할 일**
 - [ ] 테스트 (`FakeEngine`은 부른 메서드와 인자를 기록하는 가짜):
@@ -783,15 +785,18 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       assert s["missing"][0]["name"] == "HH_01.wav"
 
   def test_ptsl_read_only():
-      e = FakeEngine()
+      e = FakeEngine(open_session="/x/Song.ptx")
       read_via_ptsl("/x/Song.ptx", engine_factory=lambda: e)
-      assert all("save" not in c.name or c.kwargs.get("save_on_close") is False for c in e.calls)
-      assert not any(w in c.name for c in e.calls for w in ("relink", "import", "delete"))
+      assert not any(w in c.name for c in e.calls for w in ("open_session", "close_session", "save", "relink", "import", "delete"))
+
+  def test_ptsl_no_session():
+      e = FakeEngine(open_session=None)   # session_path()가 PT_NoOpenedSession을 낸다
+      assert read_via_ptsl("/x/Song.ptx", engine_factory=lambda: e)["error"] == "no_session"
 
   def test_ptsl_user_session_untouched():
-      e = FakeEngine(open_session="Other")
+      e = FakeEngine(open_session="/x/Other.ptx")
       r = read_via_ptsl("/x/Song.ptx", engine_factory=lambda: e)
-      assert r["error"] == "session_open" and not e.called("close_session")
+      assert r["error"] == "wrong_session" and not e.called("close_session")
 
   def test_ptsl_connect_fail():
       assert read_via_ptsl("/x/Song.ptx", engine_factory=boom)["error"] == "connect_failed"
@@ -802,8 +807,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   ```
 - [ ] 구현
 - [ ] 확인
-  - `pytest tests/test_adapters.py -v` → 7 passed
-  - (Pro Tools 켠 채) `python -c "from adapters import read_snapshot; …"`로 세션 **복사본** 하나를 읽어 빠진 파일 수가 Pro Tools 화면과 같음
+  - `pytest tests/test_adapters.py -v` → 8 passed
+  - (Pro Tools 켠 채, 사용자가 세션을 열고 Skip All 한 뒤) `python -c "from adapters import read_snapshot; …"`로 세션 **복사본** 하나를 읽어 빠진 파일 수가 Pro Tools 화면과 같음
 - [ ] 커밋 (학생): `Add Session Info text and PTSL adapters`
 
 ### Task 11 — 도구 묶음·사람 질문 (12/12)
@@ -1250,7 +1255,11 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
 | 날짜 | 무엇이 | 제안서에서 | 바뀐 내용 | 이유 |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-07 | 세션 열기 방식 (SPEC F2·안전 불변조건) | 에이전트가 PTSL로 세션을 열고, 직접 연 세션만 저장 없이 닫음 | 사용자가 Pro Tools에서 세션을 열고 Missing Files 창에서 Skip All → 에이전트는 열린 세션을 읽기만 한다. 에이전트는 세션을 열거나 닫지 않는다 | SPIKE 3단계: Missing Files 창이 떠 있는 동안 `open_session`이 30초 넘게 돌아오지 않음. 창의 기본 선택이 Automatically Find & Relink |
+| 2026-12-07 | 확정 경로 (DESIGN 5.2 `identity`) | 파일 ID가 있으면 원본 대응 근거로 확정 | 당분간 사람 확인(`human_confirmed`)으로만 확정. PTSL `file_id`는 빠진 항목 추적 키로만 쓴다 | SPIKE 4·7단계: `file_id`는 오프라인에도 있고 재연결 전후 같지만, 디스크의 후보 파일에서 같은 ID를 코드로 읽을 수 있는지 미확인 |
+| 2026-12-07 | 차단 규칙 B1 (길이·포맷) | 원래 길이·포맷과 다르면 차단 | 끈다 (`expected.samples`·포맷은 `unavailable`) | SPIKE 4단계: 빠진 파일의 원래 길이·파일별 포맷이 PTSL·텍스트 어디에도 없음 |
+| 2026-12-07 | 차단 규칙 B2 (소스 오프셋) | 소스 오프셋으로 필요한 끝 위치보다 짧으면 차단 | 약한 배제(B2-weak, EDL 클립 DURATION 기준)만 쓴다 (`source_ranges`는 `unavailable`) | SPIKE 4단계: 트랙 EDL에 소스 오프셋 열이 없음. 클립 DURATION(샘플)은 있음 |
+| 2026-12-07 | 입력 기본값·텍스트 입력 안내 | PTSL 기본, Session Info 텍스트 대체 | PTSL 기본 유지. 텍스트 입력은 "UTF-8, Samples 단위로 내보내기" 안내 필수. 이름 비교 전 NFC 정규화 필수 | SPIKE 2·6단계: PTSL 연결 됨. TextEdit 형식은 한글이 `_`로 깨짐. PTSL·메뉴 텍스트 모두 한글을 NFD로 줌 |
 
 ## 8. 진행 기록
 
@@ -1268,6 +1277,225 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 내가 확인한 것 (학생):
 결정 (학생): 유지 / 되돌림 / 수정 요청
 ```
+
+### Task 1 — 환경 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: `.gitignore`(끝에 6줄), `requirements.txt`, `pytest.ini`, `agent/ tools/ safety/ adapters/ eval/ demo/`의 빈 `__init__.py`. `.venv/` 생성(커밋 안 됨)
+- 한 일: `.gitignore`에 `spike/out/ runs/ demo/out/ *.mp4 *.mov .DS_Store`를 추가했다. python3.12로 `.venv`를 만들고 6개 패키지를 설치해 `pip freeze`로 고정했다(48줄). `tests/test_env.py`는 CLAUDE.md 규칙 11(테스트는 별도 테스트 세션이 먼저 쓴다)에 따라 만들지 않았다.
+- 가정: venv 생성(원래 학생 단계)도 승인 범위에 포함된다고 봤다. py-ptsl 602.0.1이 Pro Tools 25.12.1과 맞는지는 SPIKE 2단계에서 확인한다. py-ptsl이 flake8·pytest를 런타임 의존성으로 끌어와 requirements.txt에 포함됐다.
+- 확인 방법과 기대 결과: 테스트 세션이 `tests/test_env.py`를 쓴 뒤 `.venv/bin/pytest -q` → `2 passed`. `git check-ignore .venv` → `.venv`. `git check-ignore -v spike/out/x` → `.gitignore` 규칙 출력
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/python --version` → `Python 3.12.7`
+  - `grep` 주요 버전 → `grpcio==1.76.0 protobuf==7.36.2 py-ptsl==602.0.1 pytest==9.2.0 PyYAML==6.0.4 Send2Trash==2.2.0 soundfile==0.14.0 streamlit==1.68.0`
+  - `.venv/bin/python -c "import sys, ptsl, soundfile, yaml, streamlit, send2trash; ..."` → `3.12.7 imports OK`
+  - `.venv/bin/pytest -q` → `1 warning in 0.00s` (tests/ 폴더가 아직 없음)
+  - `git check-ignore .venv` → `.venv`
+  - `git check-ignore -v spike/out/x runs/x demo/out/x` → `.gitignore:226:spike/out/`, `:227:runs/`, `:228:demo/out/`
+- 커밋 메시지 제안: `Set up Python 3.12 environment and package layout`
+- 추가 (2026-12-07, 학생 요청 "Task1도 실시하자"): `tests/test_env.py`를 PLAN Task 1의 테스트 그대로 작성했다 (테스트 세션 분리 규칙의 예외, 기대값은 PLAN에서만 가져옴)
+  - `.venv/bin/pytest -q` → `2 passed in 0.47s`
+  - `git check-ignore .venv` → `.venv`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 2 — 기술 스파이크: SPIKE 2단계 연결 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: `spike/probe_connect.py` (새 파일), `spike/out/connect.json` (커밋 안 됨)
+- 한 일: py-ptsl `Engine(company_name, application_name)`(RegisterConnection)으로 연결해 읽기 전용 명령 4개(`ptsl_version`, `host_ready_check`, `session_name`, `session_path`)를 부르고 결과를 JSON으로 저장했다. 오류는 예외 대신 결과에 남긴다. 끝에 PTSL 연결만 닫는다.
+- 가정: 세션 복제본 위치는 SPIKE.md의 `~/spike-sessions/`가 아니라 `~/Desktop/spike-sessions/`다(학생 지정). Claude 셸은 Desktop 폴더 목록을 읽을 권한이 없다(`Operation not permitted`). company/application 이름은 임의 값이다.
+- 확인 방법과 기대 결과: Pro Tools 실행 중 `.venv/bin/python spike/probe_connect.py` → `"connect": {"ok": true}`. 세션이 없을 때는 `session_name`에 "열린 세션 없음"에 해당하는 응답(아직 관찰 못 함)
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/python spike/probe_connect.py` → `macos 26.6.2`, `python 3.12.7`, `py_ptsl 602.0.1`, `connect ok`, `ptsl_version 2025`, `host_ready_check ok (null)`, `session_name "test 1207"`, `session_path ".../Desktop/spike-sessions/test 1207/test 1207.ptx"`
+  - `git check-ignore spike/out/connect.json` → `spike/out/connect.json`
+  - 주의: 실행 시점에 복제본 세션 "test 1207"이 이미 열려 있어 SPIKE 2단계의 "세션 없음" 응답 모양은 기록하지 못했다.
+- 커밋 메시지 제안: `Add SPIKE step 2 PTSL connection probe`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 2 — 기술 스파이크: SPIKE 3단계 열기 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: `spike/probe_open.py` (새 파일), `spike/out/open.json`, `spike/out/connect_pt_not_running.json`, `spike/out/connect_other_session.json` (spike/out은 커밋 안 됨)
+- 한 일: 열린 세션이 있으면 열지 않고 멈추는 확인을 넣고, `open_session(path)`를 30초 시간 초과가 있는 스레드로 불렀다. 열린 뒤 세션 이름을 읽었고 저장·닫기는 하지 않았다.
+- 가정: 이미 열린 세션이 있을 때 PTSL로 다른 세션을 열면 열린 세션이 닫힐 수 있다고 보고, 그 경우를 막았다(실제 동작은 시험하지 않음). 대화상자 관찰은 학생이 한다.
+- 확인 방법과 기대 결과: 세션 없이 Pro Tools만 켠 상태에서 `.venv/bin/python spike/probe_open.py "<복제본 .ptx>"` → `before`가 `PT_NoOpenedSession`, `open ok`, `after`에 복제본 이름
+- 실제로 실행한 명령과 출력:
+  - (Pro Tools 꺼짐) `probe_connect.py` → `connect ok=false, StatusCode.UNAVAILABLE ... 127.0.0.1:31416 ... Connection refused (61)`
+  - (다른 세션 열림) `probe_connect.py` → `session_name "1234"` (spike-sessions 밖 경로). 학생에게 직접 닫아 달라고 요청하고 3단계를 멈췄다
+  - `probe_open.py ".../spike-sessions/test 1207/test 1207.ptx"` → `before: CommandError "ErrType 106: PT_NoOpenedSession (There is no open session.)"`, `open_seconds 6.8`, `open ok`, `after session_name "test 1207"`
+  - 세션 없음 응답 모양(2단계 기록 항목): `session_name()`이 예외 `CommandError` ErrType 106 `PT_NoOpenedSession`을 낸다(빈 문자열이 아님)
+  - Missing Files 대화상자 여부·Skip All 여부: 학생 관찰 기록 필요
+- 커밋 메시지 제안: `Add SPIKE step 3 PTSL open probe`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 2 — 기술 스파이크: SPIKE 4단계 읽기 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: `spike/probe_read.py` (새 파일), `spike/out/`의 `session.json`, `files_offline.json`, `files_online.json`, `files_all.json`, `session_info.txt` (커밋 안 됨)
+- 한 일: 읽기 메서드만으로 세션 이름·경로·샘플레이트·세션 ID, 파일 위치(오프라인/온라인/전체), Session Info 텍스트(파일 목록·클립 목록·트랙 EDL, 시간 단위 samples)를 저장했다. 출력 폴더를 인자로 받아 7단계에서 재사용한다.
+- 가정: 3단계 학생 관찰 = Missing Files 창 안 뜸. 그런데 오프라인 파일이 0개라서, 복제본에서 녹음 파일이 실제로 빠지지 않은 상태로 보인다. 그래서 이번 결과로는 "빠진 파일" 항목을 판단할 수 없다.
+- 확인 방법과 기대 결과: 세션이 열린 상태에서 `.venv/bin/python spike/probe_read.py` → 위 파일 5개 생성
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/python spike/probe_read.py` → `files_all.json 5079 bytes, files_offline.json 31 bytes, files_online.json 5079 bytes, session.json 467 bytes, session_info.txt 10964 bytes`
+  - `session.json` → sample_rate 48000, ids origin/instance/parent (session 단위)
+  - `files_offline.json` → `{"ok": true, "value": []}` / `files_all.json` → 23개, 각각 `path`, `info.is_online`, `file_id`(UUID)
+  - `session_info.txt` 머리말: SESSION NAME, SAMPLE RATE 48000, BIT DEPTH 24-bit, 트랙 22·클립 30·파일 23. OFFLINE FILES 절은 비어 있음. 트랙 EDL 열: CHANNEL, EVENT, CLIP NAME, START TIME, END TIME, DURATION, STATE
+- 5항목 1차 판단(온라인 파일 기준, 오프라인에서 다시 확인 필요):
+  - 파일 ID: 있음 — `get_file_location`의 `file_id` (텍스트에는 없음)
+  - 원래 길이: 파일 길이는 없음. EDL의 클립 DURATION(타임라인 샘플)만 있음
+  - 포맷: 세션 단위 샘플레이트·비트만. 파일별 포맷 없음. 채널은 클립 이름의 `.L/.R`과 `[1]/[2]`로만
+  - 소스 오프셋: 없음 — EDL에 파일 안 시작 위치 열이 없음
+  - 클립↔트랙↔파일: 있음 — EDL의 CLIP NAME → 클립 목록의 Source File
+- 커밋 메시지 제안: `Add SPIKE step 4 PTSL read probe`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 2 — 기술 스파이크: SPIKE 5단계 닫기 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: `spike/probe_close.py` (새 파일), `spike/out/close.json` (커밋 안 됨)
+- 한 일: 열린 세션 경로가 인자로 준 복제본 경로와 정확히 같을 때만 `close_session(save_on_close=False)`를 불렀다. 전후 `.ptx` 수정 시각을 기록했다.
+- 가정: 학생 승인("protools 닫기 승인")은 세션을 저장 없이 닫는 것이고, Pro Tools 앱 종료는 아니다. 학생이 세션이 열린 상태에서 녹음 파일을 옮겼다.
+- 확인 방법과 기대 결과: 닫기 전후 `stat -f "%Sm %z" "<복제본 .ptx>"` 같음, 닫은 뒤 `session_name()` → `PT_NoOpenedSession`
+- 실제로 실행한 명령과 출력:
+  - 닫기 전 `stat -f "%Sm %z" ".../test 1207/test 1207.ptx"` → `Dec  7 14:20:44 2026 506525`
+  - `.venv/bin/python spike/probe_close.py ".../test 1207/test 1207.ptx"` → `current` = 기대 경로, `close ok`, `after: CommandError ErrType 106 PT_NoOpenedSession`, `ptx_mtime_before`·`ptx_mtime_after` 모두 `2026-12-07T14:20:44.295035+09:00`
+  - 닫은 뒤 `stat` → `Dec  7 14:20:44 2026 506525` (시각·크기 불변)
+- 커밋 메시지 제안: `Add SPIKE step 5 close-without-save probe`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 2 — 기술 스파이크: SPIKE 3·4단계 다시 (빠진 파일 3개) (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: 코드 변경 없음. `spike/out/open.json`, `spike/out/open_run1_no_missing.json`(첫 실행 보관), `spike/out/missing/`의 파일 5개 (커밋 안 됨)
+- 한 일: 학생이 녹음 파일 3개(`An drum demo_1.wav`, `bass_1.wav`, `웨일 드럼_1.wav`)를 옮긴 뒤 `probe_open.py`로 다시 열고, 열린 세션을 `probe_read.py spike/out/missing`으로 읽었다.
+- 가정: 학생 스크린샷(오후 2:36:34, 저장소 밖)과 "skip all 선택"을 관찰 기록으로 쓴다. 학생은 4단계 재실행을 따로 말하지 않았지만 읽기 전용이고 앞서 합의한 순서라 진행했다.
+- 확인 방법과 기대 결과: 빠진 파일이 있는 복제본에서 `probe_open.py` → 대화상자 동안 호출 대기. `probe_read.py spike/out/missing` → `files_offline.json`에 3개
+- 실제로 실행한 명령과 출력:
+  - `probe_open.py ".../test 1207/test 1207.ptx"` → 시작 14:36:02, `open_seconds 30.0`, `"30초 시간 초과 (호출이 돌아오지 않음)"`
+  - 학생 스크린샷 14:36:34: Missing Files 창 "3 Audio File(s) ... are missing". 선택지 Skip All / Manually Find & Relink / **Automatically Find & Relink(기본 선택)**. 학생이 Skip All 선택
+  - 14:36:45 `session_name()` → `test 1207` (Skip All 뒤 열림)
+  - `probe_read.py spike/out/missing` → `files_offline.json` 3개, 각각 `path`, `file_id`, `info: {}`(is_online 생략=false)
+  - file_id가 온라인일 때와 같다: `An drum demo_1.wav` 1abe8e56-…, `웨일 드럼_1.wav` ccf8fc27-… (4단계 `files_all.json`과 일치)
+  - Session Info 텍스트: OFFLINE FILES 절에 3개와 원래 위치, OFFLINE CLIPS 절에 4개 클립. 트랙 EDL은 오프라인 클립도 START/END/DURATION 샘플로 나옴 (예: bass_1 DURATION 12649184)
+  - 한글 이름: `get_file_location` 경로와 Session Info 텍스트 모두 **NFD**로 온다
+- 결과표 반영 후보:
+  - 열 때 Missing Files 대화상자: 뜬다. 기본 선택이 자동 재연결. 창이 떠 있는 동안 PTSL `open_session`이 30초 넘게 돌아오지 않음 → SPIKE 9절 "열기에서 호출이 멈춤"에 해당
+  - 파일 ID: 오프라인 파일에도 있음, 온라인·오프라인 간 같음
+  - 빠진 파일 원래 길이·파일별 포맷·소스 오프셋: 여전히 없음 (4단계와 같음)
+- 커밋 메시지 제안: (코드 변경 없음, 커밋 불필요)
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 2 — 기술 스파이크: SPIKE 6단계 메뉴 내보내기 비교 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: 코드 변경 없음. 학생이 저장한 `spike/out/test 1207.txt`를 `spike/out/menu-export.txt`로 이름만 바꿨다 (커밋 안 됨)
+- 한 일: 메뉴 내보내기(학생, 기본 체크 그대로: 파일·클립·마커·플러그인·트랙 EDL, Bars|Beats, TextEdit 형식)와 PTSL 텍스트(`spike/out/missing/session_info.txt`, samples, UTF-8)를 `diff`로 비교했다.
+- 가정: 두 출력은 같은 열린 세션(빠진 파일 3개, Skip All 뒤)에서 나왔다.
+- 확인 방법과 기대 결과: `diff <(tr -d '\r' < spike/out/menu-export.txt) <(tr -d '\r' < spike/out/missing/session_info.txt)` → 절 구성 같음, 차이는 옵션 차이뿐
+- 실제로 실행한 명령과 출력:
+  - `file spike/out/menu-export.txt` → `ASCII text`
+  - 머리말 9줄(SESSION NAME, SAMPLE RATE 48000.000000, BIT DEPTH 24-bit, START TIMECODE, TIMECODE FORMAT, 트랙·클립·파일 개수)이 두 출력에서 같다. **내보낸 시각은 어디에도 없다**
+  - 절 구성(ONLINE/OFFLINE FILES, ONLINE/OFFLINE CLIPS, TRACK LISTING)과 열 이름이 같다. OFFLINE FILES 절에 3개와 원래 위치(콜론 구분 HFS 경로)
+  - 차이 92줄: (1) 메뉴 쪽 한글 이름이 `_____ ______1.wav`로 깨짐 (TextEdit 형식 = ASCII), PTSL은 UTF-8로 `웨일 드럼_1.wav` (2) 시간 단위 Bars|Beats(`1|1`, `134|4`) vs samples(`0`, `12845792`) (3) 메뉴 쪽에 PLUG-INS 목록과 트랙별 `PLUG-INS:` 줄이 더 있음
+- 결과표 반영 후보:
+  - 형식: 같음 (옵션 차이만)
+  - 머리말: 세션 이름·샘플레이트 있음, 내보낸 시각 없음
+  - 파일 목록: 온라인·오프라인 절 구분과 위치 있음
+  - 주의: Session Info 텍스트 입력 경로(SPEC F2 대체)는 사용자에게 **UTF-8 형식과 Samples 단위**로 내보내라고 안내해야 한다. TextEdit 형식이면 한글 파일 이름이 사라져 대조가 불가능하다
+  - 재확인: 학생이 UTF-8 형식으로 다시 저장(14:42). `file` → `Unicode text, UTF-8 text`, 한글 이름 5줄 정상, `_____` 없음, 한글은 PTSL과 같이 NFD. 남은 차이는 시간 단위(Bars|Beats)와 플러그인 목록뿐
+- 커밋 메시지 제안: (코드 변경 없음)
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 2 — 기술 스파이크: SPIKE 7단계 재연결 전후 비교 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: 코드 변경 없음. `spike/out/after/`의 파일 5개, `spike/out/open_run2_missing.json`, `spike/out/open_run3_stdout.txt` (커밋 안 됨). 복제본 `test 1207.ptx` 저장됨(학생 승인)
+- 한 일: 학생이 "모든 단계 승인"해 Claude가 직접 했다. Pro Tools가 꺼져 있어 다시 켜고, PTSL로 복제본을 열고(30초 시간 초과, 대시보드 뒤에 대기), 화면 조작으로 Missing Files → Manually Find & Relink → `moved/` 폴더를 검색 영역으로 체크 → `bass_1.wav`만 Find All Candidates → 링크 → Commit Links → 창 닫기 → 저장. 재연결 후 `probe_read.py spike/out/after`로 읽어 전후를 비교했다.
+- 가정: 승인 범위는 복제본 `~/Desktop/spike-sessions/test 1207/test 1207.ptx`뿐이다. 저장 전에 PTSL `session_path()`가 복제본 경로인지 확인했다.
+- 확인 방법과 기대 결과: 재연결한 파일이 오프라인 목록에서 빠지고 온라인에 새 경로로 나타남
+- 실제로 실행한 명령과 출력:
+  - Relink 창: 빠진 파일마다 **Unique ID**(예: `bass_1.wav` → `aayXVBvltId`)와 **SMPTE ID**(UMID, `060a2b34…-562d9338c5ef0080-ad99e0c178a6-9b5c`)가 보인다. 후보 `moved/bass_1.wav`도 같은 Unique ID·SMPTE ID로 나와 일치 확인 (스크린샷, 저장소 밖)
+  - Relink 창의 Unique ID(`aayXV…`)는 PTSL `file_id`(UUID `c4690af0-…`)와 **형식이 다르다** → 같은 값인지 확인 못 함
+  - 전후 비교(`files_all.json`, file_id 기준): 23개 ID가 전후로 같고, 바뀐 것은 `c4690af0-…` 하나: `.../test 1207/Audio Files/bass_1.wav` (offline) → `.../spike-sessions/moved/bass_1.wav` (online)
+  - `after/files_offline.json` → `An drum demo_1.wav`, `웨일 드럼_1.wav` 2개
+  - `after/session_info.txt` → `bass_1.wav  Macintosh HD:...:spike-sessions:moved:`
+  - 저장: ⌘S 직후 `stat`은 `14:20:44 506525`였고, PTSL `save_session()` 뒤 `stat` → `Dec  7 14:57:40 2026 527076` (⌘S가 늦게 반영됐는지 PTSL 저장인지 구분 못 함)
+- 결과표 반영 후보:
+  - 재연결 창의 Unique ID 표시: 있음 (SMPTE ID도)
+  - 재연결 전후 같은 항목 식별 키: PTSL `file_id` (경로·온라인 여부는 바뀜, 파일 이름은 같음)
+- 커밋 메시지 제안: (코드 변경 없음)
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 2 — 기술 스파이크: SPIKE 8단계 결과표 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: `tests/data/session_info_sample.txt` (새 파일, 커밋 대상), `spike/out/close.json` (커밋 안 됨)
+- 한 일: 2–7단계 결과로 SPIKE 8절 결과표를 채웠다. 3·4단계 재실행 출력(`spike/out/missing/session_info.txt`, 빠진 파일 3개)에서 세션·트랙·클립·파일 이름과 경로를 가짜로 바꿔 익명 샘플을 만들었다. 복제본 세션을 저장 없이 닫았다.
+- 가정: 익명 샘플은 SPIKE 8단계 산출물이라 테스트 세션 규칙(CLAUDE.md 11)과 별개로 봤다. 한글 이름 하나(`한글 드럼_1.wav`)를 NFD 그대로 남겨 리뷰 초점 1번 테스트 입력으로 쓸 수 있게 했다. 숫자(샘플 길이·개수)는 그대로다.
+- 확인 방법과 기대 결과: `grep -n -i "choihyeonho\|spike\|1207\|GT \|piano\|Desktop" tests/data/session_info_sample.txt` → 출력 없음. 학생이 파일을 직접 열어 실제 이름이 남지 않았는지 확인
+- 실제로 실행한 명령과 출력:
+  - 위 `grep` → 출력 없음. `한글 드럼 NFD: True`, 277줄 (원본과 같음)
+  - `probe_close.py ".../test 1207/test 1207.ptx"` → `close ok`, `after: PT_NoOpenedSession`, `ptx_mtime_before`·`after` 모두 `14:57:40.906847` (7단계 저장 뒤 불변)
+
+**결과표**
+
+| 확인 항목 | 결과 | 근거 파일 |
+|---|---|---|
+| Pro Tools·macOS·py-ptsl 버전 | Pro Tools 25.12.1 (PTSL 2025), macOS 26.6.2, py-ptsl 602.0.1, Python 3.12.7 | `spike/out/connect.json` |
+| PTSL 연결 | 됨 (RegisterConnection). Pro Tools 꺼짐 = `UNAVAILABLE Connection refused`, 세션 없음 = `CommandError ErrType 106 PT_NoOpenedSession` | `connect.json`, `connect_pt_not_running.json`, `open.json` |
+| 세션 열 때 Missing Files 대화상자 / 호출 멈춤 | 뜬다(기본 선택 Automatically Find & Relink). 창이 떠 있는 동안 `open_session`이 30초 넘게 돌아오지 않음. Pro Tools 시작 대시보드가 떠 있어도 대기. 빠진 파일이 없으면 6.8초 | `open_run1_no_missing.json`, `open_run2_missing.json`, 학생 스크린샷 14:36:34 |
+| 빠진 파일 원래 길이 | 없음. 트랙 EDL의 클립 DURATION(타임라인 샘플)만 있음 | `missing/session_info.txt` |
+| 빠진 파일 포맷 | 없음. 세션 단위 48 kHz·24-bit만. 채널은 클립 `.L/.R`·`[1]/[2]`로만 | `missing/session.json`, `missing/session_info.txt` |
+| 파일 ID | 있음. `get_file_location`의 `file_id`(UUID), 오프라인에도 있고 온라인과 같음. 텍스트에는 없음 | `files_all.json`, `missing/files_offline.json` |
+| 클립 소스 오프셋 | 없음. EDL에 파일 안 시작 위치 열 없음 | `missing/session_info.txt` |
+| 클립 ↔ 트랙 ↔ 파일 연결 | 있음. EDL CLIP NAME → 클립 목록 Source File | `missing/session_info.txt` |
+| 저장 없이 닫기 (.ptx 시각 불변) | 됨. `close_session(save_on_close=False)`, 두 번 모두 시각·크기 불변 | `close_step5.json`, `close.json` |
+| 메뉴 텍스트 머리말: 이름·샘플레이트·시각 | 이름·샘플레이트 있음, 내보낸 시각 없음. TextEdit 형식은 한글이 `_`로 깨짐, UTF-8은 정상(NFD) | `menu-export.txt` |
+| 재연결 창의 Unique ID 표시 | 있음. Unique ID(`aayXV…`)와 SMPTE ID. 후보와 일치 표시. PTSL `file_id`와 형식이 달라 같은 값인지 미확인 | 스크린샷 `relink-unique-id.jpg` (저장소 밖) |
+| 재연결 전후 같은 항목 식별 키 | PTSL `file_id`. 재연결하면 경로·온라인 여부만 바뀜, 파일 이름 같음 | `missing/files_all.json` ↔ `after/files_all.json` |
+
+- 커밋 메시지 제안: `Add anonymized Session Info sample from SPIKE`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 2 — 기술 스파이크: SPIKE 9단계 관문 G1 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: `docs/PLAN.md` (7절 "바뀐 결정" 5행, 이 기록)
+- 한 일: 학생이 Claude 추천안을 그대로 승인했다("너가 추천하는 대로 하자"). 결정 5개를 7절에 적고, SPEC·DESIGN 수정 제안을 아래에 정리했다 (두 문서는 Claude가 고치지 않는다).
+- 가정: 선택 확인(후보 WAV 헤더에 file_id·UMID가 있는지)은 하지 않았다. 나중에 확인되면 확정 경로 결정을 다시 볼 수 있다.
+
+**SPEC 수정 제안 (학생이 반영)**
+- F2 표 `[스파이크 확인]` 칸:
+  - 빠진 파일 경로: PTSL `get_file_location(Offline_Files)`의 `path` / 텍스트 "OFFLINE FILES" 절 (HFS 콜론 경로)
+  - 사용 중 파일 경로: `get_file_location(Online_Files)` / "ONLINE FILES" 절
+  - 세션 샘플레이트·이름: `session_sample_rate()`·`session_name()` / 머리말 `SAMPLE RATE:`·`SESSION NAME:`
+  - 원래 길이·포맷: 없음 / 없음
+  - Pro Tools 파일 ID: `get_file_location`의 `file_id`(UUID, 오프라인 포함) / 없음
+  - 클립 소스 오프셋: 없음 / 없음 (EDL은 타임라인 START·END·DURATION만)
+- F2 끝에 추가: 텍스트 입력은 UTF-8·Samples 단위로 내보내야 한다 (TextEdit 형식은 한글이 깨짐). 이름은 NFC로 정규화해 비교한다.
+- F2 또는 안전 불변조건: "에이전트는 세션을 열거나 닫지 않는다. 사용자가 세션을 열고 Missing Files 창에서 Skip All을 고른 뒤 실행한다." (기존 "에이전트가 직접 연 세션만 저장 없이 닫는다"는 해당 없음이 된다)
+- 9절 "스파이크로 확인" 4개 항목: 결과와 날짜(2026-12-07)를 적고 완료로 표시
+
+**DESIGN 수정 제안 (학생이 반영)**
+- 2.2 예시의 `unavailable` 기본값: `["expected.samples", "expected.sample_rate", "expected.bit_depth", "expected.channels", "source_ranges"]`. `expected.file_id`는 PTSL 입력이면 채우고, 텍스트 입력이면 `unavailable`에 넣는다
+- 2.2 `track`, `clip_max_samples`의 `[스파이크 후]` 표시 제거 (EDL에서 얻을 수 있음), `source_ranges`는 항상 `null`
+- 5.2: B1·B2 줄은 그대로 두어도 `unavailable` 때문에 꺼진다. `identity` 승격은 `cand.file_id`를 얻을 방법이 없으므로 현재 도달하지 않는다고 주석을 단다
+- 어댑터(`adapters/ptsl.py`): `open_session`·`close_session`을 쓰지 않는다. 열린 세션이 없으면(`PT_NoOpenedSession`) "Pro Tools에서 세션을 열고 Skip All을 누르세요"를 돌려준다
+
+- 커밋 메시지 제안: `Record SPIKE results and G1 decisions`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### SPEC·DESIGN 반영 (2026-12-07)
+단계 보고 (Claude)
+- 바뀐 파일: `docs/SPEC.md`, `docs/DESIGN.md`, `docs/PLAN.md` (1절 Task 2 상태, Task 10 인터페이스·테스트·확인)
+- 한 일: 학생 요청("반영하고 Task 2 상태를 완료로 표기해줘")으로 G1 기록의 수정 제안을 반영했다. CLAUDE.md의 "SPEC·DESIGN을 고치지 않는다", "상태를 완료로 바꾸지 않는다"는 학생의 명시 요청으로 예외 처리했다.
+  - SPEC: 2절 1번(사용자가 세션을 열어 둠), F2 표 8칸 실제 값 + 세션 열기·열린 세션 확인·텍스트 입력·NFC 규칙, F6 B1·B2 현재 상태, F9 `file_id` 짝짓기, 9절 스파이크 항목 완료 표시
+  - DESIGN: 2.2 `unavailable` 기본값과 필드 출처, 3절 `ptsl.py`(열기·닫기 없음, `no_session`·`wrong_session`, 쓰는 메서드 목록)·`sessiontext.py`(형식), 5.2 B1·B2·`identity` 현재 상태 주석
+  - PLAN Task 10: 오류 값 `session_open` → `no_session`·`wrong_session`, 구현 메모, 테스트(열기·닫기 없음, 세션 없음 추가), 확인 7 → 8 passed
+- 가정: CLAUDE.md의 안전 불변조건 "에이전트가 직접 연 세션만 저장 없이 닫는다"는 고치지 않았다. G1 뒤에는 에이전트가 세션을 열지 않으므로 해당 없음이 된다.
+- 커밋 메시지 제안: `Apply SPIKE results to SPEC, DESIGN and PLAN`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
 
 ## 9. 메모 — 영상·README 재료
 
