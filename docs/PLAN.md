@@ -72,7 +72,7 @@
 | 0 | 저장소 시작·결정 일정 | 학생 | 12/07 | 2절 점검 | 완료 |
 | 1 | 환경 | Claude | 12/07 | `pytest -q` → 2 passed | 완료 |
 | 2 | 기술 스파이크 + 관문 G1 | 학생 + Claude | 12/07 | SPIKE 8절 표 빈칸 없음, G1 결정 기록 | 완료 |
-| 3 | 가짜 세션 생성기 | Claude | 12/08 | Task 3 테스트 통과 | 대기 |
+| 3 | 가짜 세션 생성기 | Claude | 12/08 | Task 3 테스트 통과 | 확인 대기 |
 | 4 | 평가 시나리오 E01–E17·정답표 | **학생** | 12/08 | `--check` 17개 OK | 대기 |
 | 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 대기 |
 | 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 대기 |
@@ -1483,6 +1483,45 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - PLAN Task 10: 오류 값 `session_open` → `no_session`·`wrong_session`, 구현 메모, 테스트(열기·닫기 없음, 세션 없음 추가), 확인 7 → 8 passed
 - 가정: CLAUDE.md의 안전 불변조건 "에이전트가 직접 연 세션만 저장 없이 닫는다"는 고치지 않았다. G1 뒤에는 에이전트가 세션을 열지 않으므로 해당 없음이 된다.
 - 커밋 메시지 제안: `Apply SPIKE results to SPEC, DESIGN and PLAN`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 3 — 가짜 세션 생성기: 테스트 단계 (2026-12-07, MacBook Air)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/conftest.py`, `tests/test_make_session.py` (새 파일). 이 맥에 `.venv/` 생성(학생이 직접 실행, 커밋 안 됨)
+- 한 일: PLAN Task 3의 테스트 8개를 그대로 옮기고, 도우미 `mini(**over)`, fixture `scn`(끝나면 권한 되돌림), `tree()`(상대 경로·sha256 정렬 목록)를 만들었다. 구현 코드는 만들지 않았다.
+- 가정:
+  - `mini()`의 키워드 중 `expected_known`·`missing`·`online`·`readonly`·`sample_rate`는 `session` 아래로, `folders`는 기존 F1·F2에 덧붙이고(update), 나머지는 최상위 키로 덮어쓴다.
+  - `mini()`의 `answer_key`·`responses`는 DESIGN 11.1 E02 예시 모양을 따랐다 (테스트는 `responses.listen`의 "맞다"만 쓴다).
+  - `tree()`는 `os.walk`로 파일만 모은다. 권한 바꾼 폴더가 있는 시나리오에는 쓰지 않는다.
+- **확인 필요 (학생 결정):** 맨 `pytest`로 돌리면 저장소 루트가 `sys.path`에 없어 구현 후에도 `No module named 'adapters'`로 실패한다 (`tests/`에 `__init__.py`가 없고 `conftest.py`가 `tests/`에 있음). 제안: `pytest.ini`에 `pythonpath = .` 한 줄 추가. 대안은 확인 명령을 `python -m pytest ...`로 바꾸기
+- 확인 방법과 기대 결과: `.venv/bin/python -m pytest tests/test_make_session.py -v` → 구현 전이라 `ModuleNotFoundError: No module named 'adapters.fake'`로 수집 실패
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest -q` (학생 실행, 테스트 추가 전) → `2 passed in 1.34s`
+  - `.venv/bin/pytest tests/test_make_session.py -v` → `E   ModuleNotFoundError: No module named 'adapters'` / `1 error in 0.16s`
+  - `.venv/bin/python -m pytest tests/test_make_session.py -v` → `E   ModuleNotFoundError: No module named 'adapters.fake'` / `1 error in 0.08s`
+- 커밋 메시지 제안: `Add tests for Task 3`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 3 — 가짜 세션 생성기: 구현 단계 (2026-12-07, MacBook Air)
+단계 보고 (Claude)
+- 바뀐 파일: `pytest.ini`(`pythonpath = .` 1줄, 학생 승인), `demo/make_session.py`, `adapters/fake.py` (새 파일). `tests/`는 고치지 않았다.
+- 한 일: 학생 요청("추천대로 수정하고, Task3의 남은 작업들을 수행")으로 테스트 세션과 같은 대화에서 구현했다(규칙 11의 세션 분리 예외, 테스트 커밋 전). `make_session`은 형식 검사 → `.generated` 확인 후 재생성 → 세션·`.ptx`(가짜 바이트)·사용 중 파일·폴더별 무음 오디오·`snapshot.json`·`run_config.json` → mtime 고정 → 권한 변경 순서로 만든다. CLI는 `--check`(형식만)와 `--out`을 지원하고, 오류가 있으면 종료 코드 1. `load_snapshot`은 오류를 예외 대신 `{"error": ...}`로 돌려준다.
+- 가정 (DESIGN에 없어 정한 것, 바꿀 수 있음):
+  - `session.online[].where`: `session` → `session/<이름>/Audio Files/`, `external` → `external/Audio Files/`, `other_project` → `other_project/Audio Files/`
+  - 파일 항목에 `same_as`가 없으면 `samples·sample_rate·bit_depth·channels` 4개가 다 있어야 한다. `same_as`와 함께 일부를 주면 그 값만 덮어쓴다(미끼용). 선택 필드 `variant: N`(정수)은 첫 샘플만 바꿔 같은 조건의 **다른 내용** 파일을 만든다 (E06·E13 미끼용, DESIGN 11.1 "같은 조건의 다른 파일")
+  - `bit_depth` 32는 32-bit float(`FLOAT`)로 쓴다. 확장자 `.aif/.aiff`는 AIFF
+  - `clip_max_samples`는 missing 항목에 따로 없으면 `samples`와 같다. `expected_known`에 `file_id`가 있으면 `fake-<시나리오>-M001` 식 가짜 값
+  - `run_config.json`의 `run_id`는 `null` (실행할 때 앱·평가 실행기가 매김), `session_text_path`도 `null`
+  - **미구현:** `input_mode: text`일 때 `session_info.txt` 생성(DESIGN 11.2). 텍스트 파서(Task 10)와 함께 만드는 것이 맞아 보여 미뤘다. 지금은 `run_config.input_mode`만 `text`로 적힌다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_make_session.py -v` → 8 passed / `.venv/bin/pytest -q` → 10 passed / `python -m demo.make_session eval/scenarios/E02.yaml` → `demo/out/E02` 출력 (E02.yaml은 Task 4에서 학생이 작성)
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_make_session.py -v` → 8개 모두 `PASSED`, `8 passed in 0.15s`
+  - `.venv/bin/pytest -q` → `10 passed in 0.32s`
+  - `.venv/bin/flake8 --max-line-length 120 demo/make_session.py adapters/fake.py tests/conftest.py tests/test_make_session.py` → 출력 없음, `rc=0`
+  - CLI 확인은 실행하지 못했다 (명령 실행 전 자동 권한 검사가 응답하지 않음). `eval/scenarios/E02.yaml`도 아직 없다
+- 커밋 메시지 제안: `Add fake session generator and fake adapter` (pytest.ini 포함)
 내가 확인한 것 (학생):
 결정 (학생): 유지 / 되돌림 / 수정 요청
 
