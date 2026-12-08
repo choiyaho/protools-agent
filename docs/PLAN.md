@@ -76,7 +76,7 @@
 | 4 | 평가 시나리오 E01–E17(E09 결번)·정답표 | **학생** | 12/08 | `--check` 16개 OK | 완료 |
 | 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 완료 |
 | 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 완료 |
-| 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 확인 대기 |
+| 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 완료 |
 | 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 완료 |
 | 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 대기 |
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 대기 |
@@ -1830,8 +1830,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/pytest -q` → `59 passed in 0.61s` (`test_writeguard.py::test_no_other_module_writes` 포함)
   - `.venv/bin/flake8 --max-line-length 120 agent/state.py tools/registry.py tools/search.py tools/inspect.py` → 출력 없음 (`rc=0`)
 - 커밋 메시지 제안: `feat(tools): Task 7 실행 상태·후보 목록·검색·조사 도구 추가`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) `.venv/bin/pytest tests/test_search.py -v` 직접 실행 → 12개 모두 `PASSED`, `12 passed in 0.25s`. `.venv/bin/pytest -q` → `59 passed in 0.57s`. 구현 커밋 `ea27399` (테스트 `17d54b8` 뒤), 원격 반영
+결정 (학생): 유지 (`inspect_candidate`의 판정 대상 표시 우회는 정리하지 않고 커밋)
 
 ## 9. 메모 — 영상·README 재료
 
