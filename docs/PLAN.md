@@ -77,7 +77,7 @@
 | 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 완료 |
 | 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 완료 |
 | 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 대기 |
-| 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 확인 대기 |
+| 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 완료 |
 | 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 대기 |
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 대기 |
 | 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 대기 |
@@ -1748,6 +1748,29 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 커밋 메시지 제안: `test(writeguard): Task 8 쓰기 검사 테스트 추가`
 내가 확인한 것 (학생):
 결정 (학생):
+
+### Task 8 — 쓰기 검사: 구현 단계 (2026-12-09)
+단계 보고 (Claude)
+- 바뀐 파일: `safety/writeguard.py` (새 파일), `docs/PLAN.md` (이 기록). `tests/`는 고치지 않았다
+- 한 일: `WriteContext`·폴더 위치 3개·`check_write`와 쓰기 함수 4개(`safe_copy`·`safe_write_run_file`·`safe_append`·`safe_trash`)를 만들었다. 모든 쓰기 함수는 먼저 `check_write`를 부르고, 경로는 `resolve()` 뒤 허용 폴더(`resolve()`) 안인지 본다. 오류는 예외가 아니라 `{"ok": False, "reason"}`로 돌려준다.
+- 가정 (학생 검토 필요):
+  - **세션 분리 예외:** 테스트와 구현을 같은 대화에서 했다 (학생 지시). 테스트 커밋 `c012a45`가 구현보다 먼저 있다
+  - `safe_copy`는 성공하면 `ctx.recorded[실제 경로] = sha256`을 스스로 기록한다 (되돌리기의 해시 대조에 씀). 복사 뒤 해시가 원본과 다르면 `hash_mismatch`로 실패하고, 만든 파일은 지우지 않는다 (사람이 판단)
+  - 허용 폴더 안이면 부모 폴더를 만든다 (`mkdir(parents=True)`). 허용 폴더 밖에는 폴더도 만들지 않는다
+  - `.ptx`는 요청 경로와 실제 경로 중 하나라도 `.ptx`면 거부한다 (링크로 `.ptx`를 가리키는 경우 포함)
+  - `trash` 비교 때 `recorded` 키도 `resolve()`해서 맞춘다 (`/var`·`/private/var` 같은 차이)
+  - `trash` 거부 순서와 이유: 위치(`outside`) → 사람 버튼(`not_by_human`) → 해시(`hash_mismatch`)
+  - `run_file`은 덮어쓰기를 허용한다 (PLAN "만들기·바꾸기"). `run_dir` 안이면 하위 폴더 이름도 받는다
+  - 이유 문자열: `ok`·`ptx`·`outside`·`exists`·`not_by_human`·`hash_mismatch`·`unknown_op: …`·`io_error: …`·`read_error: …`·`trash_error: …`
+  - `WriteContext.recorded`는 PLAN 인터페이스대로 기본값 없음 (필수)
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_writeguard.py -v` → 8 passed
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_writeguard.py -v` → 8개 모두 `PASSED`, `8 passed in 0.13s`
+  - `.venv/bin/pytest -q` → `47 passed in 0.45s`
+  - `.venv/bin/flake8 --max-line-length 120 safety/writeguard.py` → 출력 없음 (`rc=0`)
+- 커밋 메시지 제안: `feat(safety): 쓰기 검사 writeguard를 유일한 쓰기 창구로 추가`
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/09) `.venv/bin/pytest tests/test_writeguard.py -v` 직접 실행 → 8개 모두 `PASSED`, `8 passed in 0.14s`
+결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
 
