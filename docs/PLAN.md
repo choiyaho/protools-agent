@@ -1558,6 +1558,23 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 내가 확인한 것 (학생):
 결정 (학생): 유지 / 되돌림 / 수정 요청
 
+### Task 3 — 테스트 보강 (2026-12-07)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_make_session.py`만. 구현(`demo/`, `adapters/`)과 `eval/scenarios/`는 고치지 않았다.
+- 한 일: 리뷰 반영(커밋 967cd85)을 잡는 테스트 2개를 추가했다. ① `test_check_cli_allows_empty_missing`: `missing: []` 시나리오를 `tmp_path`에 YAML로 쓰고 `main(["--check", 경로])`가 0 ② `test_check_rejects_item_path_escape`: `session.online[].item = "../x.wav"`이면 `check_scenario`가 `item` 관련 오류를 돌려준다. 둘 다 `mini(**over)`를 재사용했다.
+- 가정:
+  - 빈 missing 시나리오는 E01처럼 `HH_01.wav`를 `session.online`(where `session`)에 두었다. `mini()`의 F2 `same_as: HH_01.wav`가 이 online 항목을 가리켜야 형식 검사를 통과하기 때문이다. `answer_key`는 `mini()` 그대로다 (`check_scenario`는 `answer_key` 내용을 검사하지 않음).
+  - 테스트용 online 항목은 모듈 상수 `ONLINE_HH`로 두었다 (48000샘플·48000Hz·24bit·mono, `mini()`의 missing과 같은 값).
+  - ②는 "빈 목록이 아님"에 더해 오류 문구에 `item`이 들어 있는지도 본다 (다른 이유로 통과하는 것을 막기 위해). 같은 시나리오에서 item만 정상이면 `[]`임을 따로 확인했다.
+- 확인 방법과 기대 결과: `.venv/bin/pytest -q` → 12 passed / flake8 출력 없음
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest -q` → `............ [100%]` / `12 passed in 0.37s`
+  - `.venv/bin/flake8 --max-line-length 120 tests/test_make_session.py` → 출력 없음, `rc=0` (처음엔 `E501 line too long (125 > 120)` 1건, 줄 나눔으로 고침)
+  - `check_scenario(mini(online=[dict(ONLINE_HH, item='../x.wav')]))` → `['session.online[0]: item은 경로 구분자 없는 파일 이름이어야 함']` / `item`이 정상이면 → `[]`
+- 커밋 메시지 제안: `test(demo): 시나리오 형식 검사 테스트 보강` (본문: 빈 missing의 --check 통과, online item 경로 탈출 거부)
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
 ## 9. 메모 — 영상·README 재료
 
 - 효과적이었던 방법 후보:

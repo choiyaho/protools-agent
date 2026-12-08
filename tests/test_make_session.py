@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 import soundfile as sf
+import yaml
 
 from adapters.fake import load_snapshot
 from conftest import mini
-from demo.make_session import make_session
+from demo.make_session import check_scenario, main, make_session
 
 
 def tree(root: Path) -> list[tuple[str, str]]:
@@ -64,3 +65,19 @@ def test_agent_files_hide_answers(scn):
     d = scn(mini())
     t = (d / "snapshot.json").read_text() + (d / "run_config.json").read_text()
     assert "answer_key" not in t and "responses" not in t and "맞다" not in t
+
+
+ONLINE_HH = {"item": "HH_01.wav", "samples": 48000, "sample_rate": 48000,
+             "bit_depth": 24, "channels": 1, "where": "session"}
+
+
+def test_check_cli_allows_empty_missing(tmp_path):
+    # E01·E10·E11처럼 빠진 파일이 없는 시나리오도 --check를 통과해야 한다
+    y = tmp_path / "empty.yaml"
+    y.write_text(yaml.safe_dump(mini(missing=[], online=[ONLINE_HH]), allow_unicode=True), encoding="utf-8")
+    assert main(["--check", str(y)]) == 0
+
+
+def test_check_rejects_item_path_escape():
+    errs = check_scenario(mini(online=[dict(ONLINE_HH, item="../x.wav")]))
+    assert errs and any("item" in e for e in errs)
