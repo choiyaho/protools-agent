@@ -1257,14 +1257,11 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | 2026-12-08 | 평가 사례 E09 삭제 (SPEC 6·7절) | E09 "기대값 미확보 + 후보 1개" | 삭제(결번). AC2의 "후보 하나뿐이어도 자동 계획 없음"은 E02로 확인 | SPIKE 이후 `expected`가 항상 미확보라 E09가 E02와 같은 상황 (학생 결정. SPEC 수정은 학생 지시로 Claude가 함) |
 | 2026-12-08 | 평가 정답표 작성자 (Task 4, CLAUDE.md 규칙 11) | 학생이 정답표·응답 은행 작성 | E01–E17 중 E02 외 15개를 Claude가 작성, 학생이 검토·커밋 | 학생 결정(일정). 평가 독립성이 약해지는 것을 알고 선택 |
 | 2026-12-08 | DESIGN 수정 시점 | 결정할 때마다 DESIGN 반영 | DESIGN 변경은 모아서 한 번에 고친다. 그때까지 구현은 DESIGN을 따르되, SPEC과 어긋나면 SPEC을 우선한다 (어긋난 점은 아래 대기 목록에) | 학생 결정. 대기 목록은 이 절 아래 |
+| 2026-12-09 | DESIGN 1차 일괄 수정 (5.1·5.3·11.2) | — | 대기 목록 6개 반영: 검사의 사용 중 파일(online ∪ facts 키), C3 못 읽은 파일 처리, E13 "아니다" → `not_found` 유지(SPEC AC2 범주 C 허용), `variant`·`where` 생성 위치·`verify`·`must_not` 어휘 | 학생 지시로 Claude가 DESIGN 수정 (CLAUDE.md "DESIGN은 고치지 않는다"의 예외) |
 | 2026-12-07 | LLM 공급자·모델 (Task 13, 17) | 미정 (기본값 FakeLLM) | Gemini API 무료 등급 `Gemini 3.5 Flash Lite`. 한도가 모자라면 `Gemini 3.1 Flash Lite`(별도 한도), 그다음 Ollama 로컬 모델. 키는 `.env`의 `LLM_API_KEY`, 호출은 `agent/llm.py` 한 곳. `google-genai` 설치는 Task 13에서 승인 | 비용 0원. AI Studio 무료 한도(12/07 확인): 3.5·3.1 Flash Lite 각 RPM 15 / TPM 250K / RPD 500, Flash 계열은 RPD 20이라 평가 불가. 평가 1회 추정 250~400 요청 (학생 결정) |
 
 **DESIGN 일괄 수정 대기 목록** (반영하면 지운다)
-- 11.1·11.2: `files[].variant: N` (같은 조건, 다른 내용. Task 3 구현 가정)
-- 11.2: `session.online[].where`별 생성 위치 (`session`·`external`·`other_project`, Task 3 구현 가정)
-- 11.1: `answer_key.verify` (E16, SPEC F9 "확인 불가" 채점용)
-- 11.1: `answer_key.must_not` 어휘 4개 (`plan_wrong_original`·`plan_any`·`copy_after_backup_fail`·`relink_guide_after_backup_fail`)
-- 5.3: 사람이 "아니다"로 답해 후보가 모두 거부되면 `not_found`가 됨 ↔ SPEC 7절 E13 "아니다/모름 → 보류". SPEC 기준으로 맞출지 결정 필요
+- (12/09 1차 일괄 수정으로 6개 모두 반영. 비어 있음)
 
 ## 8. 진행 기록
 

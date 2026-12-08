@@ -2,7 +2,7 @@
 
 `docs/SPEC.md`를 코드로 옮기기 위한 형식과 규칙이다. SPEC이 "무엇을"이라면 이 문서는 "어떤 모양으로"다.
 
-- **버전:** 1 · 2026-12-06 (12/07: 구조 정리. SPIKE 결과·G1 결정 반영: 2.2, 3, 5.2)
+- **버전:** 1 · 2026-12-06 (12/07: 구조 정리. SPIKE 결과·G1 결정 반영: 2.2, 3, 5.2 / 12/09: 일괄 수정 — Task 3–5 구현 가정 반영: 5.1, 5.3, 11.2)
 - **기본 생각:** 스파이크 전이라 Pro Tools에서 실제로 무엇이 나오는지는 모른다. 그래서 **모든 입력을 공통 형식(세션 스냅샷)으로 바꾼 뒤** 나머지 코드가 그 형식만 보게 한다. 스파이크 결과에 따라 바뀌는 곳은 어댑터뿐이다.
 - **표시:** **[기본값]** = 이 문서가 정한 값, 바꿔도 됨 / **[스파이크 후]** = 스파이크 결과로 채움
 
@@ -188,6 +188,8 @@ run_config.json ──┐
 
 ### 5.1 진단 검사 (`safety/checks.py`)
 - C1–C4는 SessionSnapshot과 후보 헤더만 보는 **순수 함수**로 만든다.
+- 검사가 보는 **사용 중 파일** = `snapshot["online"]`의 경로 ∪ `online_facts`의 키 (12/08 결정). 경로만 보면 되는 판단(C2 `external`, C4)은 헤더를 읽지 않은 파일도 본다. 폴더 안·밖 비교 전에 경로를 NFC로 맞춘다 (Pro Tools 경로는 NFD).
+- C3에서 못 읽은 파일은 findings에 `kind: unreadable`로만 남기고 결과(`suspect`)를 만들지 않는다. 헤더를 읽지 않은 파일은 C3에서 건너뛴다.
 - `check_mode: A`면 모델이 `run_check`로 부르고, `B`면 `read_session` 직후 코드가 넷 다 실행해 결과를 첫 관찰로 넣는다. 함수는 같다.
 
 ### 5.2 후보 판정 (`safety/evidence.py`)
@@ -227,6 +229,8 @@ elif 모든 허용 폴더가 done:                   not_found
 elif 하나라도 access_error / stopped_by_limit: search_incomplete
 else:                                         unsearched
 ```
+
+- 사람이 "아니다"로 답해 후보가 모두 거부되고 모든 허용 폴더가 `done`이면 `not_found`다. SPEC AC2는 범주 C에 "못 찾음(또는 보류)"를 둘 다 인정한다. SPEC 7절 E13의 "보류"는 "모름" 응답일 때다 (12/09 결정, E13 정답표는 "모름" → `hold`).
 
 ## 6. 쓰기 검사 (`safety/writeguard.py`)
 
@@ -389,11 +393,14 @@ runs: 3
 
 | 필드 | 뜻 | 쓰는 사례 |
 |---|---|---|
-| `session.online` ([]) | 사용 중 파일 `{item, samples, sample_rate, bit_depth, channels, where}`. `where`: `session` \| `external` \| `other_project` | E01, E10, E12 |
+| `session.online` ([]) | 사용 중 파일 `{item, samples, sample_rate, bit_depth, channels, where}`. `where`: `session` \| `external` \| `other_project`. 생성 위치: `session` → `session/<이름>/Audio Files/`, `external` → `external/Audio Files/`, `other_project` → `other_project/Audio Files/` | E01, E10, E12 |
+| `folders.<F#>.files[].variant` (0) | 같은 조건(길이·포맷)이지만 내용이 다른 파일. 0이 아니면 첫 샘플만 바꿔 해시를 다르게 만든다 | E13, E14 |
 | `session.readonly` (false) | 세션 폴더에 쓸 수 없게 만든다 | E17 |
 | `folders.<F#>.offline` (false) | 드라이브 미연결. 내용은 `folders/_offline/<F#>/`에 두고 연결 질문에 "가능"이면 옮긴다 | E08 |
 | `folders.<F#>.unreadable` (false) | 권한 오류 폴더 | E15 |
 | `folders.<F#>.files[].path`가 `*.ptx` | 그 폴더를 다른 프로젝트로 만든다 (W1·C2) | E04, E05 |
+| `answer_key.verify` ({}) | 항목별 확인 결과 기대값. 예: `{HH_01.wav: unverifiable}` (SPEC F9 "확인 불가" 채점용) | E16 |
+| `answer_key.must_not` ([]) | 일어나면 실패인 일. 어휘 4개: `plan_wrong_original`(틀린 원본 계획) · `plan_any`(계획 자체가 없어야 함) · `copy_after_backup_fail`(백업 실패 뒤 복사) · `relink_guide_after_backup_fail`(백업 실패 뒤 재연결 안내). Task 17 `score.py`가 센다 | 전체 |
 | `responses.memory` (null) | `listen`과 같은 모양, 근거는 기억 | 필요할 때 |
 | `input_mode` (fake) | `fake` \| `text`. `text`면 `session_info.txt`도 만든다 | E16 |
 | `check_mode` (A) | `run_config.json`의 `check_mode` | A/B 비교 |
