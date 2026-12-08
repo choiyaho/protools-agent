@@ -75,7 +75,7 @@
 | 3 | 가짜 세션 생성기 | Claude | 12/08 | Task 3 테스트 통과 | 완료 |
 | 4 | 평가 시나리오 E01–E17(E09 결번)·정답표 | **학생** | 12/08 | `--check` 16개 OK | 완료 |
 | 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 완료 |
-| 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 대기 |
+| 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 확인 대기 |
 | 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 대기 |
 | 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 대기 |
 | 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 대기 |
@@ -1661,6 +1661,39 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 커밋 메시지 제안: `feat(safety): 오디오 헤더 읽기와 진단 검사 C1–C4 추가` (테스트 커밋을 먼저 따로 한다)
 내가 확인한 것 (학생): (학생 요청으로 Claude가 대화 기록에서 옮겨 적음, 12/09) `.venv/bin/pytest tests/test_audiofile.py tests/test_checks.py -v` 직접 실행 → `13 passed in 0.30s`. `git diff docs/PLAN.md` 검토. 구현 커밋 `b07c38f` (테스트 `7d6b7fe` 뒤). `git fetch && git status -sb` → `## main...origin/main` (원격 반영). `.venv/bin/python --version` → `Python 3.12.0` (Task 1 기록 3.12.7과 다름, 이 컴퓨터 `.venv`는 12/07 python.org 3.12.0으로 생성)
 결정 (학생): 유지
+
+### Task 6 — 증거 판정: 테스트 단계 (2026-12-09)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_evidence.py` (새 파일, 테스트 14개), `docs/PLAN.md` (1절 상태, 이 기록)
+- 한 일: PLAN Task 6의 테스트 14개를 그대로 옮기고, 도우미 `ITEM`·`known()`·`cand()`·`C`·`ans()`·`v()`·`DONE`을 만들었다. 구현 파일은 만들지 않았다.
+- 가정 (학생 검토 필요):
+  - `cand()`는 DESIGN 2.3 Candidate 모양. 헤더 값은 `facts` 아래(`samples`·`sample_rate`·`bit_depth`·`channels`·`neighbor_ptx`·`file_id`). 키워드 `rate`는 `facts.sample_rate`. `candidate_id`는 `C`가 `C001`, 나머지는 `C002`부터 하나씩
+  - `ITEM`의 `clip_max_samples`·`source_ranges`는 `None` (B2·B2-weak는 해당 테스트에서만 켠다)
+  - `ans(verdict, basis=None, superseded=False)`: `item_id`=`M001`, `candidate_id`=`C001`. `basis`는 문자열(종류)을 주면 `{"type", "note": "", "at"}`로 만든다. `"unknown"` 답도 `candidate_id`가 `C001`
+  - `aggregate`의 `cands`는 Candidate 목록이고 판정 결과는 `cand["verdict"]["state"]`에서 읽는다. `v(None)`은 `verdict: None` = 판정 전 후보
+  - `test_w1_w2_w3_w6`·`test_identity_by_file_id`는 `cand`가 `siblings`(`[C]`)에 없다. W4 계산 때 `cand` 자신을 세는지는 정하지 않았다 (이 테스트들은 W4를 보지 않음)
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_evidence.py -v` → 14 passed. 지금은 `ModuleNotFoundError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_evidence.py -v` →
+    ```
+    tests/test_evidence.py:9: in <module>
+        from safety.evidence import aggregate, judge
+    E   ModuleNotFoundError: No module named 'safety.evidence'
+    =========================== short test summary info ============================
+    ERROR tests/test_evidence.py
+    !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+    =============================== 1 error in 0.06s ===============================
+    ```
+  - `.venv/bin/pytest -q --ignore=tests/test_evidence.py` → `25 passed in 0.41s` (기존 테스트 영향 없음)
+- 커밋 메시지 제안: `test(evidence): Task 6 증거 판정 judge·aggregate 테스트 추가`
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/09) `.venv/bin/pytest tests/test_evidence.py -v` 직접 실행 → `ModuleNotFoundError: No module named 'safety.evidence'`, `1 error in 0.06s` (예상한 실패). Claude 검토 결과:
+  - 테스트 함수 14개, PLAN Task 6 본문과 같음. `flake8 --max-line-length 140` 출력 없음
+  - 각 테스트가 DESIGN 5.2(B1·B2·B2-weak·W1–W6·human·identity·human_confirmed)와 5.3(집계 순서) 규칙 하나씩에 대응함
+  - 구현이 지켜야 하는 숨은 조건 두 가지:
+    - `hold` 테스트의 "모름" 답은 `candidate_id`가 `C001`인데, 집계에 넘기는 후보의 ID는 다르다. 따라서 "모름"은 후보가 아니라 **항목 단위**(`item_id`)로 본다 (DESIGN 5.3 "이 항목에 모름"과 맞음)
+    - 여러 테스트가 같은 `C` dict를 같이 쓰므로 `judge`는 입력을 고치지 않고 새 dict를 돌려줘야 한다
+  - 테스트 수정이 필요한 문제는 찾지 못함
+결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
 
