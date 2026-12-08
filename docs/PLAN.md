@@ -78,7 +78,7 @@
 | 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 완료 |
 | 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 완료 |
 | 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 완료 |
-| 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 확인 대기 |
+| 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 완료 |
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 대기 |
 | 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 대기 |
 | 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 대기 |
@@ -1267,7 +1267,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | 2026-12-07 | LLM 공급자·모델 (Task 13, 17) | 미정 (기본값 FakeLLM) | Gemini API 무료 등급 `Gemini 3.5 Flash Lite`. 한도가 모자라면 `Gemini 3.1 Flash Lite`(별도 한도), 그다음 Ollama 로컬 모델. 키는 `.env`의 `LLM_API_KEY`, 호출은 `agent/llm.py` 한 곳. `google-genai` 설치는 Task 13에서 승인 | 비용 0원. AI Studio 무료 한도(12/07 확인): 3.5·3.1 Flash Lite 각 RPM 15 / TPM 250K / RPD 500, Flash 계열은 RPD 20이라 평가 불가. 평가 1회 추정 250~400 요청 (학생 결정) |
 
 **DESIGN 일괄 수정 대기 목록** (반영하면 지운다)
-- (12/09 1차 일괄 수정으로 6개 모두 반영. 비어 있음)
+- 6절: 쓰기 검사의 `.ptx` 예외 — `create`이고 이 실행의 백업 폴더 안이면 새 `.ptx`를 허용한다 (SPEC F10·AC5 "백업한 `.ptx`를 사람이 연다"). DESIGN 6절의 "`.ptx`… 쓰기 함수는 아예 만들지 않는다"와 어긋난다. 12/09 학생 결정, Task 9 `7cb41fd`, 테스트 `test_ptx_only_new_in_backup_dir` (`a778de2`)
 
 ## 8. 진행 기록
 
@@ -1902,8 +1902,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/flake8 --max-line-length 120 tools/plan.py safety/execute.py safety/writeguard.py` → 출력 없음 (`rc=0`)
   - writeguard 예외 확인 (일회용 스크립트): 백업 폴더 `.ptx` create → `ok`, 복구 폴더 `.ptx` create → `ptx`, 세션 `.ptx` create → `ptx`, 백업 폴더 `.ptx` run_file·trash → `ptx`
 - 커밋 메시지 제안: `feat(safety): Task 9 계획·승인·실행·되돌리기 추가 (백업 폴더 .ptx 예외 포함)`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 학생: 단계 보고 검토, writeguard 예외(백업 폴더에 새 `.ptx`만 `create` 허용) 승인, 구현 커밋 `7cb41fd`(테스트 `ef4006d` 뒤)·push. 기록 때 Claude가 다시 실행: `.venv/bin/pytest tests/test_execute.py -v` → `10 passed in 0.21s`, `.venv/bin/pytest -q` → `70 passed in 0.54s`
+결정 (학생): 유지
 
 ### Task 9 — 후속: writeguard 예외 테스트 (테스트 세션, 2026-12-09)
 단계 보고 (Claude, 테스트 세션)
@@ -1930,8 +1930,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     - 변이 M3 (`.ptx` 규칙을 `create`일 때만): `test_ptx_only_new_in_backup_dir` 실패, `AssertionError: assert [('run_file',...-0001/x.ptx')] == []` (run_dir 사례 2개가 잡음)
     - f83905f: 여전히 `assert False is True`, `1 failed, 8 passed`
 - 커밋 메시지 제안: `test(writeguard): 백업 폴더 .ptx 예외 테스트 추가`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 학생: `run_dir` 안 `.ptx`의 `run_file`·`append` 거부 사례 추가를 요청, 테스트 커밋 `a778de2`·push. 기록 때 Claude가 다시 실행: `.venv/bin/pytest tests/test_writeguard.py -v` → `test_ptx_only_new_in_backup_dir PASSED`, `9 passed in 0.07s`
+결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
 
