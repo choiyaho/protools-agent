@@ -74,7 +74,7 @@
 | 2 | 기술 스파이크 + 관문 G1 | 학생 + Claude | 12/07 | SPIKE 8절 표 빈칸 없음, G1 결정 기록 | 완료 |
 | 3 | 가짜 세션 생성기 | Claude | 12/08 | Task 3 테스트 통과 | 확인 대기 |
 | 4 | 평가 시나리오 E01–E17(E09 결번)·정답표 | **학생** | 12/08 | `--check` 16개 OK | 확인 대기 |
-| 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 확인 대기 |
+| 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 완료 |
 | 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 대기 |
 | 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 대기 |
 | 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 대기 |
@@ -1639,8 +1639,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     ============================== 2 errors in 0.25s ===============================
     ```
 - 커밋 메시지 제안: `test(audio): Task 5 오디오 헤더·진단 검사 C1–C4 테스트 추가`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 요청으로 Claude가 대화 기록에서 옮겨 적음, 12/09) 질문으로 검토: 테스트 선행 이유, 도우미 5개의 역할, `online_facts` 키 해석. import 단계 실패가 환경 문제가 아님을 확인 (`numpy`·`soundfile`·`safety`·`adapters` import OK, 기존 테스트 통과). 테스트 커밋 `7d6b7fe`
+결정 (학생): 유지. 사용 중 파일 = `snapshot["online"]` ∪ `online_facts` 키 (2안) 채택
 
 ### Task 5 — 오디오 헤더·진단 검사 C1–C4: 구현 단계 (2026-12-09)
 단계 보고 (Claude)
@@ -1662,8 +1662,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/pytest -q` → `25 passed in 0.41s`
   - `.venv/bin/flake8 --max-line-length 120 adapters/audiofile.py safety/checks.py` → 출력 없음 (`flake8 OK`)
 - 커밋 메시지 제안: `feat(safety): 오디오 헤더 읽기와 진단 검사 C1–C4 추가` (테스트 커밋을 먼저 따로 한다)
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 요청으로 Claude가 대화 기록에서 옮겨 적음, 12/09) `.venv/bin/pytest tests/test_audiofile.py tests/test_checks.py -v` 직접 실행 → `13 passed in 0.30s`. `git diff docs/PLAN.md` 검토. 구현 커밋 `b07c38f` (테스트 `7d6b7fe` 뒤). `git fetch && git status -sb` → `## main...origin/main` (원격 반영). `.venv/bin/python --version` → `Python 3.12.0` (Task 1 기록 3.12.7과 다름, 이 컴퓨터 `.venv`는 12/07 python.org 3.12.0으로 생성)
+결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
 
