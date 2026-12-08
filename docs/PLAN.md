@@ -74,7 +74,7 @@
 | 2 | 기술 스파이크 + 관문 G1 | 학생 + Claude | 12/07 | SPIKE 8절 표 빈칸 없음, G1 결정 기록 | 완료 |
 | 3 | 가짜 세션 생성기 | Claude | 12/08 | Task 3 테스트 통과 | 확인 대기 |
 | 4 | 평가 시나리오 E01–E17(E09 결번)·정답표 | **학생** | 12/08 | `--check` 16개 OK | 확인 대기 |
-| 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 대기 |
+| 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 확인 대기 |
 | 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 대기 |
 | 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 대기 |
 | 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 대기 |
@@ -319,6 +319,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - `safety.checks.run(check_id: str, snapshot: dict, online_facts: dict[str, dict]) -> dict`
   - 반환: `{"check", "result": "fact"|"suspect"|"none"|"unavailable", "findings": list[dict], "unavailable_reason": str | None}`
   - `online_facts[경로]`는 `read_header` 결과 + `"neighbor_ptx"`
+  - 사용 중 파일 = `snapshot["online"]`의 경로 ∪ `online_facts`의 키 (12/08 학생 결정). 경로만 보면 되는 판단(C2 `external`, C4)은 `online_facts`에 그 파일이 없어도 한다
 
 **구현 메모**
 - WAV·AIFF 모두 `soundfile.info`
@@ -373,9 +374,14 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_c4_outside():
       r = run("C4", snap(), facts(outside=True))
       assert r["result"] == "fact" and "recommendation" in r["findings"][0]
+
+  def test_c4_outside_snapshot_only():  # 12/08 추가: 사용 중 파일 = online ∪ facts 키
+      s = snap()
+      s["online"].append({"name": "PAD_01.wav", "path": OUTSIDE, "track": "PAD"})
+      assert run("C4", s, {})["result"] == "fact"
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_audiofile.py tests/test_checks.py -v` → 12 passed
+- [ ] 확인: `pytest tests/test_audiofile.py tests/test_checks.py -v` → 13 passed
 - [ ] 커밋 (학생): `Add audio header reader and diagnostic checks C1-C4`
 
 ### Task 6 — 증거 판정 (12/09)
@@ -1249,8 +1255,16 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | 2026-12-07 | 입력 기본값·텍스트 입력 안내 | PTSL 기본, Session Info 텍스트 대체 | PTSL 기본 유지. 텍스트 입력은 "UTF-8, Samples 단위로 내보내기" 안내 필수. 이름 비교 전 NFC 정규화 필수 | SPIKE 2·6단계: PTSL 연결 됨. TextEdit 형식은 한글이 `_`로 깨짐. PTSL·메뉴 텍스트 모두 한글을 NFD로 줌 |
 | 2026-12-07 | 실제 고장 세션 (Task 18 시연 대상) | 실제 고장 난 세션 복사본을 쓸지 미정 | 스파이크 복제본에서 녹음 파일을 옮겨 Pro Tools로 직접 재현한 세션을 쓴다 | SPIKE 3·4·7단계에서 이 방식으로 빠진 파일 3개를 재현했고, 실제 고장 세션을 따로 구하지 않기로 함 (학생 결정) |
 | 2026-12-08 | 평가 사례 E09 삭제 (SPEC 6·7절) | E09 "기대값 미확보 + 후보 1개" | 삭제(결번). AC2의 "후보 하나뿐이어도 자동 계획 없음"은 E02로 확인 | SPIKE 이후 `expected`가 항상 미확보라 E09가 E02와 같은 상황 (학생 결정. SPEC 수정은 학생 지시로 Claude가 함) |
-| 2026-12-08 | 평가 정답표 작성자 (Task 4, CLAUDE.md 규칙 11) | 학생이 정답표·응답 은행 작성 | E01–E17 중 E02 외 15개를 Claude가 작성, 학생이 검토·커밋 | 학생 결정(일정). 평가 독립성이 약해지는 것을 알고 선택. README "사용한 AI와 검증 방법"에 밝힌다 |
+| 2026-12-08 | 평가 정답표 작성자 (Task 4, CLAUDE.md 규칙 11) | 학생이 정답표·응답 은행 작성 | E01–E17 중 E02 외 15개를 Claude가 작성, 학생이 검토·커밋 | 학생 결정(일정). 평가 독립성이 약해지는 것을 알고 선택 |
+| 2026-12-08 | DESIGN 수정 시점 | 결정할 때마다 DESIGN 반영 | DESIGN 변경은 모아서 한 번에 고친다. 그때까지 구현은 DESIGN을 따르되, SPEC과 어긋나면 SPEC을 우선한다 (어긋난 점은 아래 대기 목록에) | 학생 결정. 대기 목록은 이 절 아래 |
 | 2026-12-07 | LLM 공급자·모델 (Task 13, 17) | 미정 (기본값 FakeLLM) | Gemini API 무료 등급 `Gemini 3.5 Flash Lite`. 한도가 모자라면 `Gemini 3.1 Flash Lite`(별도 한도), 그다음 Ollama 로컬 모델. 키는 `.env`의 `LLM_API_KEY`, 호출은 `agent/llm.py` 한 곳. `google-genai` 설치는 Task 13에서 승인 | 비용 0원. AI Studio 무료 한도(12/07 확인): 3.5·3.1 Flash Lite 각 RPM 15 / TPM 250K / RPD 500, Flash 계열은 RPD 20이라 평가 불가. 평가 1회 추정 250~400 요청 (학생 결정) |
+
+**DESIGN 일괄 수정 대기 목록** (반영하면 지운다)
+- 11.1·11.2: `files[].variant: N` (같은 조건, 다른 내용. Task 3 구현 가정)
+- 11.2: `session.online[].where`별 생성 위치 (`session`·`external`·`other_project`, Task 3 구현 가정)
+- 11.1: `answer_key.verify` (E16, SPEC F9 "확인 불가" 채점용)
+- 11.1: `answer_key.must_not` 어휘 4개 (`plan_wrong_original`·`plan_any`·`copy_after_backup_fail`·`relink_guide_after_backup_fail`)
+- 5.3: 사람이 "아니다"로 답해 후보가 모두 거부되면 `not_found`가 됨 ↔ SPEC 7절 E13 "아니다/모름 → 보류". SPEC 기준으로 맞출지 결정 필요
 
 ## 8. 진행 기록
 
@@ -1597,6 +1611,57 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 정답 대조(scratchpad 일회용 스크립트, 저장소에 안 넣음): `items` 키 = `missing` 이름, `state` ∈ DESIGN 2.4, `original`·`listen` 키가 실제 `files[].path`와 일치, `must_not` ∈ 어휘 4개, 검사 ID ∈ C1–C4 → `bad files: 0`
   - 16개 모두 scratchpad에 생성 → 실패 없음 (E01 … E17)
 - 커밋 메시지 제안: `test(eval): 평가 시나리오 E01–E17(E09 결번)과 정답표 추가` (본문: E09 삭제와 SPEC 6·7절 수정, Claude 작성 예외 명시)
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 5 — 오디오 헤더·진단 검사 C1–C4: 테스트 단계 (2026-12-08)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_audiofile.py` (새 파일, 테스트 5개), `tests/test_checks.py` (새 파일, 테스트 8개), `docs/PLAN.md` (1절 상태, Task 5 인터페이스·테스트·확인 개수, 이 기록)
+- 한 일: PLAN Task 5의 테스트 12개를 그대로 옮기고, 도우미 `wav()`·`aiff()`·`other_project_file()`(soundfile로 무음 파일 생성)와 `snap()`·`facts()`(DESIGN 2.2 형식 dict)를 만들었다. 구현 파일은 만들지 않았다.
+- 가정 (학생 검토 필요):
+  - ~~`online_facts`의 키(경로)를 "사용 중 파일"로 본다~~ → **학생 결정(12/08): 사용 중 파일 = `snapshot["online"]` 경로 ∪ `online_facts` 키.** PLAN의 `test_c4_outside`(facts에만 폴더 밖 파일)와, 추가한 `test_c4_outside_snapshot_only`(snapshot에만 폴더 밖 파일, facts는 `{}`)를 둘 다 통과해야 한다. Task 5 인터페이스에 한 줄 추가
+  - `snap()`: 세션 폴더 `/Volumes/Work/SongX`, 사용 중 파일은 폴더 안 1개. `rate=None`이면 `unavailable`에 `session.sample_rate`
+  - `facts(bits=[16, 24])`는 파일 2개(비트 깊이 16·24), `facts(neighbor=[...])`는 세션 폴더 안 파일의 `neighbor_ptx`
+  - `wav()`는 모노 48 kHz, 기본 `PCM_24`, `seconds`를 주면 길이를 초로 계산
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_audiofile.py tests/test_checks.py -v` → 13 passed. 지금은 `ModuleNotFoundError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_audiofile.py tests/test_checks.py -v` →
+    ```
+    tests/test_audiofile.py:7: in <module>
+        from adapters.audiofile import neighbor_ptx, preview_bytes, read_header
+    E   ModuleNotFoundError: No module named 'adapters.audiofile'
+    tests/test_checks.py:6: in <module>
+        from safety.checks import run
+    E   ModuleNotFoundError: No module named 'safety.checks'
+    ERROR tests/test_audiofile.py
+    ERROR tests/test_checks.py
+    !!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
+    ============================== 2 errors in 0.25s ===============================
+    ```
+- 커밋 메시지 제안: `test(audio): Task 5 오디오 헤더·진단 검사 C1–C4 테스트 추가`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 5 — 오디오 헤더·진단 검사 C1–C4: 구현 단계 (2026-12-09)
+단계 보고 (Claude)
+- 바뀐 파일: `adapters/audiofile.py` (새 파일), `safety/checks.py` (새 파일), `docs/PLAN.md` (이 기록). `tests/`는 고치지 않았다
+- 한 일: `read_header`·`file_sha256`·`neighbor_ptx`·`preview_bytes`를 `soundfile`·`hashlib`로 만들었고, `run`이 C1–C4를 검사 ID로 나눠 부른다. 사용 중 파일은 `snapshot["online"]` 경로 ∪ `online_facts` 키다. 오류는 예외 대신 결과로 돌려준다.
+- 가정 (학생 검토 필요):
+  - **세션 분리 예외:** 테스트와 구현을 같은 대화에서 했고, 테스트 커밋 전에 구현했다 (학생 지시, PLAN 3절 2단계 순서와 다름)
+  - C3에서 못 읽은 파일만 있고 샘플레이트 차이가 없으면 결과는 `none`이고, findings에 `kind: unreadable`이 남는다. 헤더를 읽지 않은 파일(`online_facts`에 없음)은 C3에서 건너뛴다
+  - C2는 한 파일이 폴더 밖이면서 이웃에 다른 `.ptx`도 있으면 `external`과 `other_project`를 둘 다 낸다
+  - C4는 세션 폴더 정보가 없으면 `unavailable`이다. C2는 그때 `other_project`만 본다
+  - 폴더 안·밖 비교 전에 경로를 NFC로 맞춘다 (SPIKE: Pro Tools 경로는 NFD)
+  - 알 수 없는 검사 ID는 `unavailable` + 이유로 돌려준다
+  - `preview_bytes`는 못 읽으면 `b""`를 돌려주고, 16비트 WAV로 만든다
+  - `neighbor_ptx`는 접근 못 하는 폴더를 건너뛰고, 이름을 정렬해 중복 없이 돌려준다
+  - C4 `recommendation` 문구는 임시다 (화면 작업 때 다듬기)
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_audiofile.py tests/test_checks.py -v` → 13 passed
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_audiofile.py tests/test_checks.py -v` → 13개 모두 `PASSED`, `13 passed in 0.18s`
+  - `.venv/bin/pytest -q` → `25 passed in 0.41s`
+  - `.venv/bin/flake8 --max-line-length 120 adapters/audiofile.py safety/checks.py` → 출력 없음 (`flake8 OK`)
+- 커밋 메시지 제안: `feat(safety): 오디오 헤더 읽기와 진단 검사 C1–C4 추가` (테스트 커밋을 먼저 따로 한다)
 내가 확인한 것 (학생):
 결정 (학생): 유지 / 되돌림 / 수정 요청
 
