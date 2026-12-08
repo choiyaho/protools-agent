@@ -1865,8 +1865,13 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/pytest -q --ignore=tests/test_execute.py` → `59 passed in 0.48s`
   - fixture 준비 확인 (일회용, scratchpad의 스텁 플러그인으로 `tools.plan`·`safety.execute`를 `NotImplementedError` 함수로 채움): `2 failed, 8 errors` — 10개 모두 원인이 `NotImplementedError`뿐. 검색·조사·사람 확인(`refresh_item` → `human_confirmed`)·`readonly`·`two_kicks` 준비는 구현 없이 끝까지 간다
 - 커밋 메시지 제안: `test(execute): Task 9 계획·승인·실행·되돌리기 테스트 추가`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/09) Claude 검토 결과 — 테스트 10개를 PLAN Task 9·SPEC F7·F8·F10·DESIGN 7절과 대조:
+  - 각 테스트의 대응: 계획에는 확인된 항목만(`included`·`excluded`) / 같은 이름은 `item_id` 하위 폴더(DESIGN 7절) / F8-2 승인 없으면 실행 안 함·거부 / F8 "다시 실행하지 않는다" / F8-3 `.ptx` 바뀌면 무효이고 백업 전에 멈춤 / F8-4 백업 실패면 복사 0 / F8-5 바뀐 항목만 무효 / F7 허용 목록 밖 불변 / F10 해시 일치만 휴지통
+  - fixture가 만드는 상태가 테스트가 요구하는 상태와 맞음: 스텁 확인에서 10개 모두 `NotImplementedError`에서만 멈춤 (준비 단계 오류 없음)
+  - 테스트 수정이 필요한 문제는 찾지 못함
+  - 참고 (문서, 테스트와 무관): 실행 상태 `state.status`는 PLAN이 `waiting_approval`, 계획 상태 `plan.status`는 DESIGN 7절이 `awaiting_approval`이다. 서로 다른 필드라 모순은 아니지만 이름이 비슷하다. Task 9 테스트는 둘 다 보지 않는다
+  - 구현 세션이 지켜야 하는 것: 계획 항목에 `source`·`dest` 키(DESIGN 7절 예시), `dest`는 문자열, `undo_copies`는 안에서 `by_human=True`로 `safe_trash`를 부른다
+결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
 
