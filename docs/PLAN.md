@@ -75,9 +75,9 @@
 | 3 | 가짜 세션 생성기 | Claude | 12/08 | Task 3 테스트 통과 | 완료 |
 | 4 | 평가 시나리오 E01–E17(E09 결번)·정답표 | **학생** | 12/08 | `--check` 16개 OK | 완료 |
 | 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 완료 |
-| 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 확인 대기 |
+| 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 완료 |
 | 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 대기 |
-| 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 대기 |
+| 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 확인 대기 |
 | 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 대기 |
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 대기 |
 | 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 대기 |
@@ -1693,6 +1693,60 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     - `hold` 테스트의 "모름" 답은 `candidate_id`가 `C001`인데, 집계에 넘기는 후보의 ID는 다르다. 따라서 "모름"은 후보가 아니라 **항목 단위**(`item_id`)로 본다 (DESIGN 5.3 "이 항목에 모름"과 맞음)
     - 여러 테스트가 같은 `C` dict를 같이 쓰므로 `judge`는 입력을 고치지 않고 새 dict를 돌려줘야 한다
   - 테스트 수정이 필요한 문제는 찾지 못함
+결정 (학생): 유지
+
+### Task 6 — 증거 판정: 구현 단계 (2026-12-09)
+단계 보고 (Claude)
+- 바뀐 파일: `safety/evidence.py` (새 파일), `docs/PLAN.md` (이 기록). `tests/`는 고치지 않았다
+- 한 일: `judge`는 DESIGN 5.2 순서(B1 → B2/B2-weak → 경고 W1–W6 → 사람 "아니다" → `file_id` 일치 → 근거 있는 사람 확인 → `condition_match`)를 따른다. `aggregate`는 DESIGN 5.3 표 순서다. 둘 다 순수 함수이고 입력을 고치지 않는다.
+- 가정 (학생 검토 필요):
+  - **세션 분리 예외:** 테스트와 구현을 같은 대화에서 했다 (학생 지시). 테스트 커밋 `ff7d377`이 구현보다 먼저 있다
+  - 차단(B1·B2·B2-weak)되면 경고를 계산하지 않고 `warnings: []`로 돌려준다 (DESIGN 5.2 의사코드가 차단에서 바로 return). 사람 "아니다"는 경고를 계산한 뒤라 경고가 남는다
+  - 후보의 `samples`가 `None`(헤더를 못 읽음)이면 B2·B2-weak를 건너뛴다. 기대 `samples`가 있으면 B1로 거부된다
+  - B2의 "필요한 끝 위치" = `source_ranges`의 `end` 최댓값
+  - W4는 `siblings`만 센다 (`cand` 자신이 `siblings`에 있다고 본다). 같음의 기준 = `samples`·`sample_rate`·`bit_depth`·`channels`
+  - W2는 `session_rate`가 `None`이면 끈다
+  - 같은 (항목, 후보)에 유효한 답이 여럿이면 목록의 **마지막** 답을 쓴다
+  - `aggregate`의 `answers`는 그 항목의 답만 들어온다고 본다. "모름"은 후보와 상관없이 항목 단위로 `hold`. `superseded` 답은 무시
+  - `folders`가 비어 있으면 `not_found`가 아니라 `unsearched` (아무 폴더도 찾지 않음)
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_evidence.py -v` → 14 passed
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_evidence.py -v` → 14개 모두 `PASSED`, `14 passed in 0.01s`
+  - `.venv/bin/pytest -q` → `39 passed in 0.48s`
+  - `.venv/bin/flake8 --max-line-length 120 safety/evidence.py` → 출력 없음 (`rc=0`)
+- 커밋 메시지 제안: `feat(safety): 증거 판정 judge와 항목 상태 집계 aggregate 추가`
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/09) `.venv/bin/pytest tests/test_evidence.py -v` 직접 실행 → 14개 모두 `PASSED`, `14 passed in 0.01s`
+결정 (학생): 유지
+
+### Task 8 — 쓰기 검사: 테스트 단계 (2026-12-09)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_writeguard.py` (새 파일, 테스트 8개), `docs/PLAN.md` (1절 상태, 이 기록)
+- 한 일: PLAN Task 8의 테스트 8개를 그대로 옮기고, fixture `ctx`·`src`·`copied`·`fake_trash`(자동)와 도우미 `other()`·`ptx()`·`symlink_out()`·`tampered()`·`grep_sources()`를 만들었다. 구현 파일은 만들지 않았다.
+- 가정 (학생 검토 필요):
+  - **세션 분리 예외:** Task 6 구현과 같은 대화에서 테스트를 썼다 (학생 지시)
+  - `ctx`: 세션 폴더 `tmp/SongX`(있음), `runs_dir` = `tmp/app/runs`(없음), `run_id` = `R-20261209-0001`. 복구·백업·run 폴더는 미리 만들지 않는다 → `safe_copy`·`safe_append`가 허용 폴더 안에서 부모 폴더를 만들어야 통과한다
+  - `fake_trash`: `safety.writeguard.send2trash`와 `send2trash.send2trash`를 둘 다 가짜로 바꾼다. `from send2trash import send2trash`든 `import send2trash`든 실제 휴지통에 가지 않는다
+  - `ptx(ctx)` = 복구 폴더 안의 **아직 없는** `SongX.ptx`. 위치만 보면 `create`가 허용될 자리라서, `.ptx` 규칙이 따로 있어야 거부된다
+  - `symlink_out(d)`: `d`를 만들고 그 안에 `tmp/outside`를 가리키는 링크 `link`를 둔다
+  - `copied`: 복사본을 `safe_copy` 없이 테스트가 직접 써 넣고(`tests/`는 쓰기 검사 대상 아님), `recorded[str(경로)]` = sha256. `tampered()`가 쓸 옆자리(`tampered_HH_01.wav`)도 같은 해시로 기록해 둬서 "기록 없음"이 아니라 "해시 다름"을 시험한다. `recorded` 키는 `str(Path)`
+  - `grep_sources`: `agent/ tools/ safety/ adapters/ eval/`의 `.py`와 `app.py`(없으면 건너뜀)를 줄 단위로 본다. `tests/`·`demo/`·`spike/`는 보지 않는다. 지금 저장소에 걸리는 줄은 없다 (`grep -rnE` 확인)
+  - `test_no_other_module_writes` 마지막 줄은 PLAN 원문 그대로라 160자다 (flake8 E501 1건, 140자 기준)
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_writeguard.py -v` → 8 passed. 지금은 `ModuleNotFoundError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_writeguard.py -v` →
+    ```
+    tests/test_writeguard.py:13: in <module>
+        import safety.writeguard as wg
+    E   ModuleNotFoundError: No module named 'safety.writeguard'
+    =========================== short test summary info ============================
+    ERROR tests/test_writeguard.py
+    !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+    =============================== 1 error in 0.05s ===============================
+    ```
+  - `.venv/bin/pytest -q --ignore=tests/test_writeguard.py` → `39 passed in 0.48s`
+  - `.venv/bin/flake8 --max-line-length 140 tests/test_writeguard.py` → `tests/test_writeguard.py:163:141: E501 line too long (160 > 140 characters)` (PLAN 원문 줄)
+- 커밋 메시지 제안: `test(writeguard): Task 8 쓰기 검사 테스트 추가`
+내가 확인한 것 (학생):
 결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
