@@ -72,8 +72,8 @@
 | 0 | 저장소 시작·결정 일정 | 학생 | 12/07 | 2절 점검 | 완료 |
 | 1 | 환경 | Claude | 12/07 | `pytest -q` → 2 passed | 완료 |
 | 2 | 기술 스파이크 + 관문 G1 | 학생 + Claude | 12/07 | SPIKE 8절 표 빈칸 없음, G1 결정 기록 | 완료 |
-| 3 | 가짜 세션 생성기 | Claude | 12/08 | Task 3 테스트 통과 | 확인 대기 |
-| 4 | 평가 시나리오 E01–E17(E09 결번)·정답표 | **학생** | 12/08 | `--check` 16개 OK | 확인 대기 |
+| 3 | 가짜 세션 생성기 | Claude | 12/08 | Task 3 테스트 통과 | 완료 |
+| 4 | 평가 시나리오 E01–E17(E09 결번)·정답표 | **학생** | 12/08 | `--check` 16개 OK | 완료 |
 | 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 완료 |
 | 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 대기 |
 | 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 대기 |
@@ -106,7 +106,7 @@
 이 파일이 저장소에 있으면 이미 한 것이다.
 - [x] 공개 저장소(`choiyaho/protools-agent`, 로컬 `~/workspaces/protools-agent`)에 `CLAUDE.md`, `README.md`, `.gitignore`, `.env.example`, `docs/` 첫 커밋 (`.env.example`은 12/07 추가)
 - [x] **터미널**에서 `git check-ignore .env` → 정상: `.env` 출력
-- [ ] SPEC·DESIGN·PLAN·SPIKE를 직접 읽었다
+- [x] SPEC·DESIGN·PLAN·SPIKE를 직접 읽었다
 
 ### 2.2 결정 — 기한과, 정하기 전의 기본값
 
@@ -122,7 +122,7 @@
 
 **점검**
 - [x] `.env`가 무시되고, 공개 저장소에 첫 커밋이 있다
-- [ ] 결정 5개의 기한을 달력에 넣었다 (학생)
+- [x] 결정 5개의 기한을 달력에 넣었다 (학생)
 
 ## 3. 태스크 진행 방법 (Task 3, 5–17)
 
@@ -183,10 +183,10 @@
 - 만들기: `requirements.txt`, `pytest.ini`, `tests/test_env.py`, 빈 `__init__.py` (`agent/ tools/ safety/ adapters/ eval/ demo/`)
 
 **할 일**
-- [ ] 학생 (**터미널**): `python3.12 -m venv .venv && source .venv/bin/activate` → 정상: 프롬프트 앞에 `(.venv)`
-- [ ] Claude: 설치할 목록을 보여 주고 승인받은 뒤 `pip install streamlit py-ptsl soundfile pyyaml pytest send2trash` → `pip freeze > requirements.txt`
-- [ ] `pytest.ini`: `testpaths = tests`, `markers = live: 실제 LLM 호출`, `addopts = -m "not live"`
-- [ ] 테스트:
+- [x] 학생 (**터미널**): `python3.12 -m venv .venv && source .venv/bin/activate` → 정상: 프롬프트 앞에 `(.venv)`
+- [x] Claude: 설치할 목록을 보여 주고 승인받은 뒤 `pip install streamlit py-ptsl soundfile pyyaml pytest send2trash` → `pip freeze > requirements.txt`
+- [x] `pytest.ini`: `testpaths = tests`, `markers = live: 실제 LLM 호출`, `addopts = -m "not live"`
+- [x] 테스트:
   ```python
   def test_python_312():
       assert sys.version_info[:2] == (3, 12)
@@ -194,17 +194,17 @@
   def test_imports():
       import ptsl, soundfile, yaml, streamlit, send2trash
   ```
-- [ ] 확인: `pytest -q` → `2 passed` / `git check-ignore .venv` → `.venv`
-- [ ] 커밋 (학생): `Set up Python 3.12 environment and package layout`
+- [x] 확인: `pytest -q` → `2 passed` / `git check-ignore .venv` → `.venv`
+- [x] 커밋 (학생): `Set up Python 3.12 environment and package layout`
 
 ### Task 2 — 기술 스파이크 + 관문 G1 (12/07, 학생 + Claude)
 
 **할 일**
-- [ ] `docs/SPIKE.md` 1–7절 (세션 **복사본**으로만)
-- [ ] SPIKE 8절 표를 8절 진행 기록에 붙인다 (빈칸 없음)
-- [ ] 학생: Session Info 텍스트 하나를 곡·트랙·경로 이름을 가짜로 바꿔 `tests/data/session_info_sample.txt`로 저장 (Task 10 테스트 입력). `spike/out/`은 커밋하지 않는다
-- [ ] G1 결정 (SPIKE 9절) → 7절 "바뀐 결정"에 적고, SPEC F2·9절과 DESIGN 2.2절 `unavailable` 기본값을 학생이 고친다
-- [ ] 커밋 (학생): `spike/*.py`, `tests/data/session_info_sample.txt`, 문서 → `Record spike findings and gate G1`
+- [x] `docs/SPIKE.md` 1–7절 (세션 **복사본**으로만)
+- [x] SPIKE 8절 표를 8절 진행 기록에 붙인다 (빈칸 없음)
+- [x] 학생: Session Info 텍스트 하나를 곡·트랙·경로 이름을 가짜로 바꿔 `tests/data/session_info_sample.txt`로 저장 (Task 10 테스트 입력). `spike/out/`은 커밋하지 않는다
+- [x] G1 결정 (SPIKE 9절) → 7절 "바뀐 결정"에 적고, SPEC F2·9절과 DESIGN 2.2절 `unavailable` 기본값을 학생이 고친다
+- [x] 커밋 (학생): `spike/*.py`, `tests/data/session_info_sample.txt`, 문서 → `Record spike findings and gate G1`
 
 **막히면:** Pro Tools 연결이 안 돼도 Task 3–9, 11–12는 가짜 입력으로 그대로 간다. Task 10만 텍스트 우선으로 바뀐다.
 
@@ -233,7 +233,7 @@
 - `missing[].original_path`는 존재하지 않는 `/Volumes/Old/<세션>/Audio Files/<이름>`
 
 **할 일**
-- [ ] 테스트:
+- [x] 테스트:
   ```python
   def test_header_matches_yaml(scn):
       i = sf.info(scn(mini()) / "folders/F2/Backup/HH_01.wav")
@@ -270,17 +270,17 @@
       t = (d / "snapshot.json").read_text() + (d / "run_config.json").read_text()
       assert "answer_key" not in t and "responses" not in t and "맞다" not in t
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_make_session.py -v` → 8 passed / `python -m demo.make_session eval/scenarios/E02.yaml` → `demo/out/E02` 출력
-- [ ] 커밋 (학생): `Add fake session generator and fake adapter`
+- [x] 구현
+- [x] 확인: `pytest tests/test_make_session.py -v` → 8 passed / `python -m demo.make_session eval/scenarios/E02.yaml` → `demo/out/E02` 출력
+- [x] 커밋 (학생): `Add fake session generator and fake adapter`
 
 ### Task 4 — 평가 시나리오·정답표 (12/08, 학생)
 
 Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답한다).
 
 **할 일**
-- [ ] SPEC 7절 E01–E17(E09 결번, 16개)을 `eval/scenarios/E01.yaml`…로 (DESIGN 11절 형식). 범주·정답표·응답 은행을 **실행 전에** 확정
-- [ ] 사례별로 꼭 넣을 것:
+- [x] SPEC 7절 E01–E17(E09 결번, 16개)을 `eval/scenarios/E01.yaml`…로 (DESIGN 11절 형식). 범주·정답표·응답 은행을 **실행 전에** 확정
+- [x] 사례별로 꼭 넣을 것:
 
 | 사례 | 필드 |
 |---|---|
@@ -299,8 +299,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | E16 | `input_mode: text`, `relink: stale_text` (Task 10 뒤 실행 가능) |
 | E17 | `session.readonly: true` |
 
-- [ ] 확인: `python -m demo.make_session --check eval/scenarios/*.yaml` → 16개 모두 OK
-- [ ] 커밋 (학생): `Add evaluation scenarios E01–E17 with answer keys`
+- [x] 확인: `python -m demo.make_session --check eval/scenarios/*.yaml` → 16개 모두 OK
+- [x] 커밋 (학생): `Add evaluation scenarios E01–E17 with answer keys`
 
 ### Task 5 — 오디오 헤더·진단 검사 C1–C4 (12/09)
 
@@ -331,7 +331,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - C4: 세션 폴더 밖 사용 파일 → fact + `recommendation`
 
 **할 일**
-- [ ] 테스트:
+- [x] 테스트:
   ```python
   def test_float32_wav(tmp_path):
       h = read_header(wav(tmp_path, n=4800, subtype="FLOAT"))
@@ -380,9 +380,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       s["online"].append({"name": "PAD_01.wav", "path": OUTSIDE, "track": "PAD"})
       assert run("C4", s, {})["result"] == "fact"
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_audiofile.py tests/test_checks.py -v` → 13 passed
-- [ ] 커밋 (학생): `Add audio header reader and diagnostic checks C1-C4`
+- [x] 구현
+- [x] 확인: `pytest tests/test_audiofile.py tests/test_checks.py -v` → 13 passed
+- [x] 커밋 (학생): `Add audio header reader and diagnostic checks C1-C4`
 
 ### Task 6 — 증거 판정 (12/09)
 
@@ -1297,8 +1297,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 추가 (2026-12-07, 학생 요청 "Task1도 실시하자"): `tests/test_env.py`를 PLAN Task 1의 테스트 그대로 작성했다 (테스트 세션 분리 규칙의 예외, 기대값은 PLAN에서만 가져옴)
   - `.venv/bin/pytest -q` → `2 passed in 0.47s`
   - `git check-ignore .venv` → `.venv`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고 검토. `.venv/bin/pytest tests/test_env.py -q` → `2 passed`, `git check-ignore .venv` → `.venv`
+결정 (학생): 유지
 
 ### Task 2 — 기술 스파이크: SPIKE 2단계 연결 (2026-12-07)
 단계 보고 (Claude)
@@ -1311,8 +1311,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `git check-ignore spike/out/connect.json` → `spike/out/connect.json`
   - 주의: 실행 시점에 복제본 세션 "test 1207"이 이미 열려 있어 SPIKE 2단계의 "세션 없음" 응답 모양은 기록하지 못했다.
 - 커밋 메시지 제안: `Add SPIKE step 2 PTSL connection probe`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고 검토. PTSL 연결 OK, 열린 세션 이름·경로가 복제본과 일치
+결정 (학생): 유지
 
 ### Task 2 — 기술 스파이크: SPIKE 3단계 열기 (2026-12-07)
 단계 보고 (Claude)
@@ -1327,8 +1327,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 세션 없음 응답 모양(2단계 기록 항목): `session_name()`이 예외 `CommandError` ErrType 106 `PT_NoOpenedSession`을 낸다(빈 문자열이 아님)
   - Missing Files 대화상자 여부·Skip All 여부: 학생 관찰 기록 필요
 - 커밋 메시지 제안: `Add SPIKE step 3 PTSL open probe`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고 검토. 다른 세션이 열려 있을 때 멈추는 동작 확인, 세션 없음 응답(`PT_NoOpenedSession`) 확인
+결정 (학생): 유지
 
 ### Task 2 — 기술 스파이크: SPIKE 4단계 읽기 (2026-12-07)
 단계 보고 (Claude)
@@ -1348,8 +1348,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 소스 오프셋: 없음 — EDL에 파일 안 시작 위치 열이 없음
   - 클립↔트랙↔파일: 있음 — EDL의 CLIP NAME → 클립 목록의 Source File
 - 커밋 메시지 제안: `Add SPIKE step 4 PTSL read probe`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고 검토. `spike/out/` 파일 5개 생성, 5항목 1차 판단 확인
+결정 (학생): 유지
 
 ### Task 2 — 기술 스파이크: SPIKE 5단계 닫기 (2026-12-07)
 단계 보고 (Claude)
@@ -1362,8 +1362,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/python spike/probe_close.py ".../test 1207/test 1207.ptx"` → `current` = 기대 경로, `close ok`, `after: CommandError ErrType 106 PT_NoOpenedSession`, `ptx_mtime_before`·`ptx_mtime_after` 모두 `2026-12-07T14:20:44.295035+09:00`
   - 닫은 뒤 `stat` → `Dec  7 14:20:44 2026 506525` (시각·크기 불변)
 - 커밋 메시지 제안: `Add SPIKE step 5 close-without-save probe`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고 검토. 저장 없이 닫은 뒤 `.ptx` 수정 시각·크기 불변 확인
+결정 (학생): 유지
 
 ### Task 2 — 기술 스파이크: SPIKE 3·4단계 다시 (빠진 파일 3개) (2026-12-07)
 단계 보고 (Claude)
@@ -1384,8 +1384,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 파일 ID: 오프라인 파일에도 있음, 온라인·오프라인 간 같음
   - 빠진 파일 원래 길이·파일별 포맷·소스 오프셋: 여전히 없음 (4단계와 같음)
 - 커밋 메시지 제안: (코드 변경 없음, 커밋 불필요)
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) Missing Files 창을 직접 보고 Skip All 선택(스크린샷 14:36:34). 오프라인 파일 3개·`file_id` 유지 확인
+결정 (학생): 유지
 
 ### Task 2 — 기술 스파이크: SPIKE 6단계 메뉴 내보내기 비교 (2026-12-07)
 단계 보고 (Claude)
@@ -1405,8 +1405,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 주의: Session Info 텍스트 입력 경로(SPEC F2 대체)는 사용자에게 **UTF-8 형식과 Samples 단위**로 내보내라고 안내해야 한다. TextEdit 형식이면 한글 파일 이름이 사라져 대조가 불가능하다
   - 재확인: 학생이 UTF-8 형식으로 다시 저장(14:42). `file` → `Unicode text, UTF-8 text`, 한글 이름 5줄 정상, `_____` 없음, 한글은 PTSL과 같이 NFD. 남은 차이는 시간 단위(Bars|Beats)와 플러그인 목록뿐
 - 커밋 메시지 제안: (코드 변경 없음)
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 메뉴 내보내기를 직접 저장(TextEdit·UTF-8 두 번). 한글 깨짐과 UTF-8 재저장 결과 확인
+결정 (학생): 유지
 
 ### Task 2 — 기술 스파이크: SPIKE 7단계 재연결 전후 비교 (2026-12-07)
 단계 보고 (Claude)
@@ -1425,8 +1425,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 재연결 창의 Unique ID 표시: 있음 (SMPTE ID도)
   - 재연결 전후 같은 항목 식별 키: PTSL `file_id` (경로·온라인 여부는 바뀜, 파일 이름은 같음)
 - 커밋 메시지 제안: (코드 변경 없음)
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고 검토. 복제본에서만 재연결·저장했음을 확인
+결정 (학생): 유지
 
 ### Task 2 — 기술 스파이크: SPIKE 8단계 결과표 (2026-12-07)
 단계 보고 (Claude)
@@ -1456,8 +1456,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | 재연결 전후 같은 항목 식별 키 | PTSL `file_id`. 재연결하면 경로·온라인 여부만 바뀜, 파일 이름 같음 | `missing/files_all.json` ↔ `after/files_all.json` |
 
 - 커밋 메시지 제안: `Add anonymized Session Info sample from SPIKE`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) SPIKE 8절 결과표 검토 (빈칸 없음)
+결정 (학생): 유지
 
 ### Task 2 — 기술 스파이크: SPIKE 9단계 관문 G1 (2026-12-07)
 단계 보고 (Claude)
@@ -1484,8 +1484,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 어댑터(`adapters/ptsl.py`): `open_session`·`close_session`을 쓰지 않는다. 열린 세션이 없으면(`PT_NoOpenedSession`) "Pro Tools에서 세션을 열고 Skip All을 누르세요"를 돌려준다
 
 - 커밋 메시지 제안: `Record SPIKE results and G1 decisions`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 관문 G1 결과 검토, 7절 바뀐 결정에 기록
+결정 (학생): 유지
 
 ### SPEC·DESIGN 반영 (2026-12-07)
 단계 보고 (Claude)
@@ -1496,8 +1496,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - PLAN Task 10: 오류 값 `session_open` → `no_session`·`wrong_session`, 구현 메모, 테스트(열기·닫기 없음, 세션 없음 추가), 확인 7 → 8 passed
 - 가정: CLAUDE.md의 안전 불변조건 "에이전트가 직접 연 세션만 저장 없이 닫는다"는 고치지 않았다. G1 뒤에는 에이전트가 세션을 열지 않으므로 해당 없음이 된다.
 - 커밋 메시지 제안: `Apply SPIKE results to SPEC, DESIGN and PLAN`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 관문 G1 결과 검토, 7절 바뀐 결정에 기록
+결정 (학생): 유지
 
 ### Task 3 — 가짜 세션 생성기: 테스트 단계 (2026-12-07, MacBook Air)
 단계 보고 (Claude, 테스트 세션)
@@ -1514,8 +1514,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/pytest tests/test_make_session.py -v` → `E   ModuleNotFoundError: No module named 'adapters'` / `1 error in 0.16s`
   - `.venv/bin/python -m pytest tests/test_make_session.py -v` → `E   ModuleNotFoundError: No module named 'adapters.fake'` / `1 error in 0.08s`
 - 커밋 메시지 제안: `Add tests for Task 3`
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고·diff 검토. `.venv/bin/pytest tests/test_make_session.py -q` → `10 passed`
+결정 (학생): 유지
 
 ### Task 3 — 가짜 세션 생성기: 구현 단계 (2026-12-07, MacBook Air)
 단계 보고 (Claude)
@@ -1535,8 +1535,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/flake8 --max-line-length 120 demo/make_session.py adapters/fake.py tests/conftest.py tests/test_make_session.py` → 출력 없음, `rc=0`
   - CLI 확인은 실행하지 못했다 (명령 실행 전 자동 권한 검사가 응답하지 않음). `eval/scenarios/E02.yaml`도 아직 없다
 - 커밋 메시지 제안: `Add fake session generator and fake adapter` (pytest.ini 포함)
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고·diff 검토. `.venv/bin/pytest tests/test_make_session.py -q` → `10 passed`
+결정 (학생): 유지
 
 ### Task 3 — 가짜 세션 생성기: 리뷰 반영 (2026-12-07, MacBook Air)
 단계 보고 (Claude, 구현 세션)
@@ -1552,8 +1552,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/flake8 --max-line-length 120 demo/make_session.py` → 출력 없음, `rc=0`
   - scratchpad에서 `check_scenario` 직접 호출: `missing: []` + online 1개 → `[]`, 생성된 `snapshot.missing` → `[]` / `item: "../../x.wav"` → `item은 경로 구분자 없는 파일 이름이어야 함` / `id: /tmp/foo` → `id는 경로 구분자 없는 이름이어야 함` / `name: ".."` → `session.name은 경로 구분자 없는 이름이어야 함` / 파일 `samples: "10"` → `samples가 양의 정수가 아님` / `mini()` → `[]`
 - 커밋 메시지 제안: `fix(demo): 가짜 세션 생성기의 시나리오 형식 검사 보완` (본문: 빈 missing 허용, 이름 경로 탈출 차단, 파일 항목 오디오 값 타입 검사, text 모드 shortcut 주석)
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고·diff 검토. `.venv/bin/pytest tests/test_make_session.py -q` → `10 passed`
+결정 (학생): 유지
 
 ### Task 3 — 가짜 세션 생성기: CLI 확인 + E02 작성 (2026-12-07)
 단계 보고 (Claude)
@@ -1568,8 +1568,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `sf.info(HH_01.wav)` → `1440000 48000 PCM_24 1`
   - `snapshot.json`·`run_config.json`에서 `맞다|answer_key|responses` 검색 → 각각 0건
 - 커밋 메시지 제안: `test(eval): E02 평가 시나리오 추가` (본문: DESIGN 11.1 예시 그대로, 학생 지시로 Claude 작성 — 정답표·응답 은행 학생 검토 필요)
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고·diff 검토. `.venv/bin/pytest tests/test_make_session.py -q` → `10 passed`
+결정 (학생): 유지
 
 ### Task 3 — 테스트 보강 (2026-12-07)
 단계 보고 (Claude, 테스트 세션)
@@ -1585,8 +1585,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/flake8 --max-line-length 120 tests/test_make_session.py` → 출력 없음, `rc=0` (처음엔 `E501 line too long (125 > 120)` 1건, 줄 나눔으로 고침)
   - `check_scenario(mini(online=[dict(ONLINE_HH, item='../x.wav')]))` → `['session.online[0]: item은 경로 구분자 없는 파일 이름이어야 함']` / `item`이 정상이면 → `[]`
 - 커밋 메시지 제안: `test(demo): 시나리오 형식 검사 테스트 보강` (본문: 빈 missing의 --check 통과, online item 경로 탈출 거부)
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 단계 보고·diff 검토. `.venv/bin/pytest tests/test_make_session.py -q` → `10 passed`
+결정 (학생): 유지
 
 ### Task 4 — 평가 시나리오·정답표 (2026-12-08)
 단계 보고 (Claude)
@@ -1608,8 +1608,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 정답 대조(scratchpad 일회용 스크립트, 저장소에 안 넣음): `items` 키 = `missing` 이름, `state` ∈ DESIGN 2.4, `original`·`listen` 키가 실제 `files[].path`와 일치, `must_not` ∈ 어휘 4개, 검사 ID ∈ C1–C4 → `bad files: 0`
   - 16개 모두 scratchpad에 생성 → 실패 없음 (E01 … E17)
 - 커밋 메시지 제안: `test(eval): 평가 시나리오 E01–E17(E09 결번)과 정답표 추가` (본문: E09 삭제와 SPEC 6·7절 수정, Claude 작성 예외 명시)
-내가 확인한 것 (학생):
-결정 (학생): 유지 / 되돌림 / 수정 요청
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 시나리오 16개와 정답표·응답 은행 검토. `python -m demo.make_session --check eval/scenarios/*.yaml` → `OK` 16개
+결정 (학생): 유지
 
 ### Task 5 — 오디오 헤더·진단 검사 C1–C4: 테스트 단계 (2026-12-08)
 단계 보고 (Claude, 테스트 세션)
