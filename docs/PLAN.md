@@ -76,7 +76,7 @@
 | 4 | 평가 시나리오 E01–E17(E09 결번)·정답표 | **학생** | 12/08 | `--check` 16개 OK | 완료 |
 | 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 완료 |
 | 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 완료 |
-| 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 대기 |
+| 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 확인 대기 |
 | 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 완료 |
 | 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 대기 |
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 대기 |
@@ -1770,6 +1770,43 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/flake8 --max-line-length 120 safety/writeguard.py` → 출력 없음 (`rc=0`)
 - 커밋 메시지 제안: `feat(safety): 쓰기 검사 writeguard를 유일한 쓰기 창구로 추가`
 내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/09) `.venv/bin/pytest tests/test_writeguard.py -v` 직접 실행 → 8개 모두 `PASSED`, `8 passed in 0.14s`
+결정 (학생): 유지
+
+### Task 7 — 후보 검색·조사: 테스트 단계 (2026-12-09)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_search.py` (새 파일, 테스트 12개), `tests/conftest.py` (fixture `state_of` 추가, `import json`), `docs/PLAN.md` (1절 상태, 이 기록)
+- 한 일: PLAN Task 7의 테스트 12개를 그대로 옮기고, 시나리오 도우미 `korean_nfd()`·`agent_copy_only()`·`variants()`·`not_variants()`·`nested()`·`seven()`(모두 `mini()` 위에 폴더만 바꿈)와 fixture `state_of`를 만들었다. 구현 파일은 만들지 않았다.
+- 가정 (학생 검토 필요):
+  - **세션 분리:** 이 대화는 Task 6·8을 구현한 대화를 학생이 테스트 세션으로 지정한 것이다. 테스트는 PLAN·DESIGN·Task 3 생성기만 보고 썼다
+  - `state_of(spec)`: `scn(spec)` → `run_config.json` → `new_state(config, tmp/runs)` → `state.snapshot = load_snapshot(폴더)` → `init_items(state)`. `run_config.json`의 `run_id`는 `None`이라 `new_state`가 매겨야 한다
+  - **겹친 허용 폴더(`nested`)**: 생성기는 `folders/<F#>`를 따로 만들어 겹칠 수 없다. 그래서 테스트 전용 키 `spec["_folder_paths"] = {"F2": "F1/Backup"}`를 두고, `state_of`가 `run_config`의 F2 경로를 `folders/F1/Backup`으로 바꾼다 (생성기는 모르는 키를 무시). PLAN 주석의 "folders/root"는 `folders/F1`이다
+  - `total` = 그 항목의 **전체** 후보 수 (이번 폴더만이 아님). `test_no_duplicates`·`test_permission_folder`가 이 뜻이어야 통과한다
+  - `list_candidates(st, item, page)`의 `page`는 0부터 센다 (`search_candidates`가 0쪽 5개, `page=1`이 나머지 2개)
+  - `test_inspect_code_verdict`: 판정 결과는 `r["verdict"]`(최상위), sha256은 `r["data"]["facts"]["sha256"]`. `mini()`는 `clip_max_samples` = 48000이라 B2-weak에 걸리지 않고, F1이 `not_yet`이라 W6가 붙어도 `condition_match`
+  - `korean_nfd()`: 디스크의 파일 이름이 실제로 NFD인지 확인했다 (`on-disk NFD: True`)
+  - `test_permission_folder`는 root로 돌리면 `chmod 000`이 무시되어 실패할 수 있다
+  - `from conftest import mini`는 `test_make_session.py`와 같은 방식
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_search.py -v` → 12 passed. 지금은 `ModuleNotFoundError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_search.py -v` →
+    ```
+    tests/test_search.py:10: in <module>
+        from tools.inspect import inspect_candidate
+    E   ModuleNotFoundError: No module named 'tools.inspect'
+    =========================== short test summary info ============================
+    ERROR tests/test_search.py
+    !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+    =============================== 1 error in 0.05s ===============================
+    ```
+  - `.venv/bin/pytest -q --ignore=tests/test_search.py` → `47 passed in 0.59s` (conftest 변경 뒤 기존 테스트 영향 없음)
+  - 시나리오 도우미 6개를 `check_scenario`·`make_session`으로 생성 (임시 폴더, 일회용 스크립트) → 6개 모두 `OK`, 파일 위치가 의도대로 (`nested`는 `F1/Backup/HH_01.wav` 하나, `seven`은 `F1/a…g/HH_01.wav`)
+- 커밋 메시지 제안: `test(search): Task 7 후보 검색·조사 테스트와 state_of fixture 추가`
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/09) `.venv/bin/pytest tests/test_search.py -v` 직접 실행 → `ModuleNotFoundError: No module named 'tools.inspect'`, `1 error in 0.06s` (예상한 실패). Claude 검토 결과 (가정 3개):
+  - `_folder_paths`: 테스트 전용 키이고 `state_of` 안에서만 쓴다. 생성기의 `check_scenario`는 모르는 키를 무시하고, `snapshot.json`·`run_config.json`에 들어가지 않는다 (에이전트가 보는 파일에 안 남음). PLAN의 "F1 = root, F2 = root/Backup" 구조를 그대로 만든다
+  - `total` = 항목 전체 후보 수: 가정이 아니라 PLAN 테스트가 요구한다. `test_permission_folder`는 F4에서 아무것도 못 찾았는데 `total == 1`(F2 후보)이고, `test_paging`은 결과 모양 `total`·`has_more`·`page`가 항목 전체를 쪽으로 나눈 것이다
+  - 쪽 번호 0부터: 이것도 PLAN 테스트가 요구한다. `search_candidates`가 7개 중 5개를 돌려준 뒤 `list_candidates(…, 1)`이 나머지 2개다
+  - 그 밖: `test_no_duplicates`에서 `state_of`를 두 번 부르면 같은 id `MINI` 폴더가 다시 만들어지지만 첫 `st`는 그 뒤에 쓰지 않는다. `unreadable` 폴더 권한은 `scn`이 끝나면 되돌린다
+  - 테스트 수정이 필요한 문제는 찾지 못함
 결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료

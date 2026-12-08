@@ -2,8 +2,10 @@
 
 - mini(**over): 최소 시나리오 dict (DESIGN 11절 형식)
 - scn: fixture. scn(spec) -> 생성된 시나리오 폴더 Path
+- state_of: fixture. state_of(spec) -> RunState (PLAN Task 7)
 """
 import copy
+import json
 import os
 import stat
 from pathlib import Path
@@ -85,3 +87,27 @@ def scn(tmp_path):
     yield _make
     for d in made:
         _restore_perms(d)
+
+
+@pytest.fixture
+def state_of(scn, tmp_path):
+    """생성 → run_config.json → new_state → snapshot → init_items (PLAN Task 7).
+
+    spec["_folder_paths"] (테스트 전용): {"F2": "F1/Backup"}처럼 허용 폴더 경로를
+    `folders/` 아래 상대 경로로 바꾼다. 생성기는 폴더를 겹쳐 만들 수 없어서 겹친 허용 폴더를 흉내 낸다.
+    """
+    from adapters.fake import load_snapshot
+    from agent.state import init_items, new_state
+
+    def _make(spec: dict):
+        d = scn(spec)
+        config = json.loads((d / "run_config.json").read_text(encoding="utf-8"))
+        for f in config["allowed_folders"]:
+            if f["id"] in spec.get("_folder_paths", {}):
+                f["path"] = str(d / "folders" / spec["_folder_paths"][f["id"]])
+        state = new_state(config, tmp_path / "runs")
+        state.snapshot = load_snapshot(d)
+        init_items(state)
+        return state
+
+    return _make
