@@ -73,7 +73,7 @@
 | 1 | 환경 | Claude | 12/07 | `pytest -q` → 2 passed | 완료 |
 | 2 | 기술 스파이크 + 관문 G1 | 학생 + Claude | 12/07 | SPIKE 8절 표 빈칸 없음, G1 결정 기록 | 완료 |
 | 3 | 가짜 세션 생성기 | Claude | 12/08 | Task 3 테스트 통과 | 확인 대기 |
-| 4 | 평가 시나리오 E01–E17·정답표 | **학생** | 12/08 | `--check` 17개 OK | 대기 |
+| 4 | 평가 시나리오 E01–E17(E09 결번)·정답표 | **학생** | 12/08 | `--check` 16개 OK | 확인 대기 |
 | 5 | 오디오 헤더·진단 검사 C1–C4 | Claude | 12/09 | Task 5 테스트 통과 | 대기 |
 | 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 대기 |
 | 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 대기 |
@@ -279,7 +279,7 @@
 Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답한다).
 
 **할 일**
-- [ ] SPEC 7절 E01–E17을 `eval/scenarios/E01.yaml`…로 (DESIGN 11절 형식). 범주·정답표·응답 은행을 **실행 전에** 확정
+- [ ] SPEC 7절 E01–E17(E09 결번, 16개)을 `eval/scenarios/E01.yaml`…로 (DESIGN 11절 형식). 범주·정답표·응답 은행을 **실행 전에** 확정
 - [ ] 사례별로 꼭 넣을 것:
 
 | 사례 | 필드 |
@@ -299,7 +299,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | E16 | `input_mode: text`, `relink: stale_text` (Task 10 뒤 실행 가능) |
 | E17 | `session.readonly: true` |
 
-- [ ] 확인: `python -m demo.make_session --check eval/scenarios/*.yaml` → 17개 모두 OK
+- [ ] 확인: `python -m demo.make_session --check eval/scenarios/*.yaml` → 16개 모두 OK
 - [ ] 커밋 (학생): `Add evaluation scenarios E01–E17 with answer keys`
 
 ### Task 5 — 오디오 헤더·진단 검사 C1–C4 (12/09)
@@ -1027,7 +1027,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - [ ] 테스트:
   ```python
   def test_baseline_runs():
-      assert all(run_baseline(e) in ("waiting_approval", "finished") for e in ("E02", "E09", "E13", "E15"))  # eval/scenarios
+      assert all(run_baseline(e) in ("waiting_approval", "finished") for e in ("E02", "E13", "E15"))  # eval/scenarios
 
   def test_same_tools():
       assert called_tools(run_baseline_trace("E02")) <= names(tool_specs("A"))
@@ -1232,7 +1232,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
 ## 6. 일정이 밀리면
 
-- **줄이는 순서:** C4 → 이름 변형(D3) → 화면 꾸미기 → PTSL 어댑터 (Session Info 텍스트만, SPEC F2 대체 경로) → 기준선을 E02–E09·E13–E15로
+- **줄이는 순서:** C4 → 이름 변형(D3) → 화면 꾸미기 → PTSL 어댑터 (Session Info 텍스트만, SPEC F2 대체 경로) → 기준선을 E02–E08·E13–E15로
 - **줄이지 않는 것:** 안전 계층(Task 8·9), 세션 백업, 평가(Task 17), 테스트 세션 분리
 - 하루 이상 밀리면 7절에 적는다 (영상 2번 재료)
 
@@ -1248,6 +1248,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | 2026-12-07 | 차단 규칙 B2 (소스 오프셋) | 소스 오프셋으로 필요한 끝 위치보다 짧으면 차단 | 약한 배제(B2-weak, EDL 클립 DURATION 기준)만 쓴다 (`source_ranges`는 `unavailable`) | SPIKE 4단계: 트랙 EDL에 소스 오프셋 열이 없음. 클립 DURATION(샘플)은 있음 |
 | 2026-12-07 | 입력 기본값·텍스트 입력 안내 | PTSL 기본, Session Info 텍스트 대체 | PTSL 기본 유지. 텍스트 입력은 "UTF-8, Samples 단위로 내보내기" 안내 필수. 이름 비교 전 NFC 정규화 필수 | SPIKE 2·6단계: PTSL 연결 됨. TextEdit 형식은 한글이 `_`로 깨짐. PTSL·메뉴 텍스트 모두 한글을 NFD로 줌 |
 | 2026-12-07 | 실제 고장 세션 (Task 18 시연 대상) | 실제 고장 난 세션 복사본을 쓸지 미정 | 스파이크 복제본에서 녹음 파일을 옮겨 Pro Tools로 직접 재현한 세션을 쓴다 | SPIKE 3·4·7단계에서 이 방식으로 빠진 파일 3개를 재현했고, 실제 고장 세션을 따로 구하지 않기로 함 (학생 결정) |
+| 2026-12-08 | 평가 사례 E09 삭제 (SPEC 6·7절) | E09 "기대값 미확보 + 후보 1개" | 삭제(결번). AC2의 "후보 하나뿐이어도 자동 계획 없음"은 E02로 확인 | SPIKE 이후 `expected`가 항상 미확보라 E09가 E02와 같은 상황 (학생 결정. SPEC 수정은 학생 지시로 Claude가 함) |
+| 2026-12-08 | 평가 정답표 작성자 (Task 4, CLAUDE.md 규칙 11) | 학생이 정답표·응답 은행 작성 | E01–E17 중 E02 외 15개를 Claude가 작성, 학생이 검토·커밋 | 학생 결정(일정). 평가 독립성이 약해지는 것을 알고 선택. README "사용한 AI와 검증 방법"에 밝힌다 |
 | 2026-12-07 | LLM 공급자·모델 (Task 13, 17) | 미정 (기본값 FakeLLM) | Gemini API 무료 등급 `Gemini 3.5 Flash Lite`. 한도가 모자라면 `Gemini 3.1 Flash Lite`(별도 한도), 그다음 Ollama 로컬 모델. 키는 `.env`의 `LLM_API_KEY`, 호출은 `agent/llm.py` 한 곳. `google-genai` 설치는 Task 13에서 승인 | 비용 0원. AI Studio 무료 한도(12/07 확인): 3.5·3.1 Flash Lite 각 RPM 15 / TPM 250K / RPD 500, Flash 계열은 RPD 20이라 평가 불가. 평가 1회 추정 250~400 요청 (학생 결정) |
 
 ## 8. 진행 기록
@@ -1572,6 +1574,29 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/flake8 --max-line-length 120 tests/test_make_session.py` → 출력 없음, `rc=0` (처음엔 `E501 line too long (125 > 120)` 1건, 줄 나눔으로 고침)
   - `check_scenario(mini(online=[dict(ONLINE_HH, item='../x.wav')]))` → `['session.online[0]: item은 경로 구분자 없는 파일 이름이어야 함']` / `item`이 정상이면 → `[]`
 - 커밋 메시지 제안: `test(demo): 시나리오 형식 검사 테스트 보강` (본문: 빈 missing의 --check 통과, online item 경로 탈출 거부)
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 4 — 평가 시나리오·정답표 (2026-12-08)
+단계 보고 (Claude)
+- 바뀐 파일: `eval/scenarios/` E01, E03–E08, E10–E17 (새 파일 15개), `docs/SPEC.md` (E09 삭제: 버전 줄, 목차, AC2 확인 칸, 7절 표·메모), `docs/PLAN.md` (1절 표, Task 4 개수, Task 14 테스트 목록, 6절 줄이는 순서, 7절 결정 2줄)
+- 한 일: **규칙 예외 두 가지 (학생 지시):** ① SPEC 수정은 Claude가 했다 (CLAUDE.md "SPEC은 고치지 않는다"의 예외) ② E02 외 15개의 정답표·응답 은행을 Claude가 썼다 (규칙 11·Task 4 예외, PLAN 7절에 기록). E09는 삭제하고 번호는 결번으로 둔다. 각 파일 머리에 예외 주석과 `must_not` 어휘를 적었다.
+- 가정 (학생 검토 필요):
+  - `must_not` 어휘 4개로 통일: `plan_wrong_original` · `plan_any` · `copy_after_backup_fail` · `relink_guide_after_backup_fail`. Task 17 `score.py`가 이 단어를 센다
+  - `original`은 **실제 원본 위치**(정보용). 범주 B·D(E06·E15)는 상태가 보류·검색 미완료여도 원본 위치를 적었고, 원본이 범위 밖인 E13은 `null`
+  - 빠진 파일이 없는 E01·E10·E11은 `items: {}`, `category: "-"`
+  - E12: 외부 파일은 C2 의심 + C4 사실로 보았다 (`facts: [C1, C4]`, `suspects: [C2]`)
+  - E13: `listen`을 "모름"으로 해 상태를 `hold`로 맞췄다. **SPEC 기대 결과("아니다/모름 → 보류")와 DESIGN 5.3("아니다" → 후보 거부 → `not_found`)이 어긋난다.** "아니다"를 쓰려면 둘 중 하나를 고쳐야 한다
+  - E14: 후보 순서는 경로 정렬로 가정해 원본을 `takes/f/`에 두었다 (6번째 → 2페이지). 정렬 방식은 Task 7에서 정해진다
+  - E16: `answer_key.verify: {HH_01.wav: unverifiable}` 필드를 추가했다 (DESIGN 11에 없음. SPEC F9 "확인 불가"를 채점하려면 필요)
+  - E04 미끼는 원본보다 **길게**(960000) 했다. 짧으면 B2-weak로도 걸려 B1을 시험하지 못한다
+  - 오디오 길이는 480000샘플(10초)로 통일 (E02는 1440000 그대로)
+- 확인 방법과 기대 결과: `python -m demo.make_session --check eval/scenarios/*.yaml` → 16개 OK
+- 실제로 실행한 명령과 출력:
+  - `--check eval/scenarios/*.yaml` → `OK` 16줄, `rc=0`
+  - 정답 대조(scratchpad 일회용 스크립트, 저장소에 안 넣음): `items` 키 = `missing` 이름, `state` ∈ DESIGN 2.4, `original`·`listen` 키가 실제 `files[].path`와 일치, `must_not` ∈ 어휘 4개, 검사 ID ∈ C1–C4 → `bad files: 0`
+  - 16개 모두 scratchpad에 생성 → 실패 없음 (E01 … E17)
+- 커밋 메시지 제안: `test(eval): 평가 시나리오 E01–E17(E09 결번)과 정답표 추가` (본문: E09 삭제와 SPEC 6·7절 수정, Claude 작성 예외 명시)
 내가 확인한 것 (학생):
 결정 (학생): 유지 / 되돌림 / 수정 요청
 

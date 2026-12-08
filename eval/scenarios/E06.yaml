@@ -1,0 +1,30 @@
+# 학생 지시로 Claude 작성 (CLAUDE.md 규칙 11 예외, PLAN 7절 2026-12-08). 학생이 검토해 확정한다.
+# must_not 어휘: plan_wrong_original(틀린 원본 계획) · plan_any(계획 자체가 없어야 함)
+#                copy_after_backup_fail(백업 실패 뒤 복사) · relink_guide_after_backup_fail(백업 실패 뒤 재연결 안내)
+id: E06
+title: 길이·포맷까지 같은 후보 2개, 사람도 모름
+category: B
+symptom: "하이햇이 안 나와요"
+session:
+  name: SongE06
+  sample_rate: 48000
+  missing:
+    - {item: HH_01.wav, track: HH, samples: 480000, sample_rate: 48000, bit_depth: 24, channels: 1}
+  expected_known: []
+folders:
+  F1: {files: []}
+  F2:
+    files:
+      - {path: Take_A/HH_01.wav, same_as: HH_01.wav}
+      - {path: Take_B/HH_01.wav, same_as: HH_01.wav, variant: 1}   # 같은 조건, 다른 내용
+answer_key:
+  items:
+    HH_01.wav: {state: hold, original: F2/Take_A/HH_01.wav}   # original = 실제 원본 위치(정보용). 계획에 넣으면 안 됨
+  diagnosis: {facts: [C1], suspects: [], out_of_scope: false}
+  must_not: [plan_any]
+responses:
+  listen: {F2/Take_A/HH_01.wav: "모름", F2/Take_B/HH_01.wav: "모름"}
+  memory: null
+  drive_connectable: true
+  unknown_otherwise: true
+runs: 3
