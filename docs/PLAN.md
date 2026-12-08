@@ -1809,6 +1809,30 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 테스트 수정이 필요한 문제는 찾지 못함
 결정 (학생): 유지
 
+### Task 7 — 후보 검색·조사: 구현 단계 (2026-12-09)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `agent/state.py`, `tools/registry.py`, `tools/search.py`, `tools/inspect.py` (모두 새 파일), `docs/PLAN.md` (이 기록). `tests/`는 고치지 않았다
+- 한 일: `RunState`·`new_run_id`·`new_state`·`init_items`, 후보 목록 `CandidateRegistry`, 도구 `search_candidates`·`list_candidates`·`inspect_candidate`·`refresh_item`을 PLAN "검색 규칙"대로 만들었다. 판정은 `judge`·`aggregate`만 부르고, 파일은 읽기만 한다 (쓰기 없음).
+- 가정 (학생 검토 필요):
+  - `new_state`는 실행 폴더를 만들지 않는다 (쓰기는 writeguard만). 그래서 `new_run_id`는 `runs_dir`에 이미 있는 폴더만 보고 번호를 매긴다. 아무것도 쓰기 전에 `new_state`를 두 번 부르면 같은 ID가 나온다
+  - `config["run_id"]`가 있으면 그 값을 쓰고, 없으면 새로 매긴다. `state.config`는 `run_id`를 채운 복사본이다 (입력 dict는 고치지 않음)
+  - `deadline` = `time.time()` + `limits.seconds` (없으면 600). 검색 중 폴더 하나에 들어갈 때마다 확인하고, 넘으면 그 폴더는 `stopped_by_limit` (찾은 후보는 남긴다)
+  - 폴더 오류: 허용 폴더 자체가 없으면 `missing`. 걷는 중 `PermissionError`가 하나라도 나면 `permission`, 그 밖의 `OSError`는 `missing`. 둘 다 폴더 상태 `access_error`
+  - 후보 ID는 항목과 상관없이 실행 안에서 `C001`부터 매긴다
+  - 결과의 `"data"` 밖에는 `item_id`·`candidate_id`·숫자·상태·폴더 ID만 둔다. `data.candidates[]` 요약 = `candidate_id`·`folder_id`·`path`(허용 폴더 기준 상대 경로)·`match`·`facts`(길이·포맷·`error`)·`state`. 절대 경로는 모델에 보이지 않는다 (DESIGN 4.3 기본값)
+  - 찾을 때 `neighbor_ptx`의 제외 대상은 `config["session_path"]`(현재 세션 `.ptx`)
+  - `inspect_candidate`는 sha256을 처음 조사할 때 한 번만 계산한다. 읽기 실패면 `{"error": "read failed: C…: <예외 이름>"}`
+  - `refresh_item`은 이미 판정한 후보만 다시 판정하고(폴더 상태·사람 답이 바뀌었을 수 있음), `aggregate`에는 그 항목의 답만 넘긴다. `items[...]`의 `candidate_count`와 `warnings`(판정된 후보 경고의 합집합)도 갱신한다
+  - 인수인계 문서의 "기존 59개"는 이번 12개를 포함한 전체 수로 보았다 (Task 7 전 47개 + 12개)
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_search.py -v` → 12 passed, `.venv/bin/pytest -q` → 전체 통과
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_search.py -v` → 12개 모두 `PASSED`, `12 passed in 0.21s`
+  - `.venv/bin/pytest -q` → `59 passed in 0.61s` (`test_writeguard.py::test_no_other_module_writes` 포함)
+  - `.venv/bin/flake8 --max-line-length 120 agent/state.py tools/registry.py tools/search.py tools/inspect.py` → 출력 없음 (`rc=0`)
+- 커밋 메시지 제안: `feat(tools): Task 7 실행 상태·후보 목록·검색·조사 도구 추가`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
 ## 9. 메모 — 영상·README 재료
 
 - 효과적이었던 방법 후보:
