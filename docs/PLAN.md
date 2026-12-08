@@ -1873,6 +1873,32 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 구현 세션이 지켜야 하는 것: 계획 항목에 `source`·`dest` 키(DESIGN 7절 예시), `dest`는 문자열, `undo_copies`는 안에서 `by_human=True`로 `safe_trash`를 부른다
 결정 (학생): 유지
 
+### Task 9 — 계획·승인·실행·되돌리기: 구현 단계 (2026-12-09)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `tools/plan.py`, `safety/execute.py` (새 파일), **`safety/writeguard.py` (2줄, 학생 승인)**, `docs/PLAN.md` (이 기록). `tests/`는 고치지 않았다
+- 한 일: `propose_plan`(확정 항목만, 같은 이름은 `item_id` 하위 폴더, `plan-v<N>.json`), `approve`(`approval.json`), `execute_plan`(SPEC F8: `.ptx` 확인 → 백업·해시 검증 → 항목 재검사 → 복사 → `execution.json`), `undo_copies`(`by_human=True`로 `safe_trash`)를 만들었다. 쓰기는 모두 writeguard를 거친다.
+- 가정 (학생 검토 필요):
+  - **writeguard 예외 (학생 결정 12/09):** SPEC F10·AC5 "백업한 `.ptx`를 사람이 연다"와 Task 8 규칙 "`.ptx`는 어떤 op도 거부"가 충돌했다. `create`이고 이 실행의 백업 폴더 안일 때만 `.ptx`를 허용한다 (새 파일만, 덮어쓰기 불가). 원본 `.ptx`·복구 폴더·`run_file`·`trash`는 계속 거부 (아래 확인 출력). **Task 8 테스트에는 이 예외를 직접 보는 테스트가 없다**
+  - 백업은 `.ptx` 파일 하나를 `Session File Backups (agent)/<실행 ID>/<세션 이름>.ptx`로 복사한다. 백업 해시 검증은 `safe_copy`의 복사 뒤 비교를 쓴다
+  - `.ptx` 확인 기준 = 스냅샷의 `ptx_sha256`(읽을 때). 없으면 계획 때 계산한다
+  - 항목 재검사 = 원본 파일의 sha256이 계획에 고정한 값과 같은지. 다르거나 못 읽으면 `invalid` (`source_changed`)
+  - `invalidated`·`backup_failed`이면 모든 항목을 각각 `invalid`·`failed`로 적고 `execution.json`을 남긴다. 복사는 하나도 하지 않는다
+  - 계획 `plan_id` = `P-<버전 4자리>`. 다시 제안하면 버전이 오른다. 넣을 것이 없으면 파일을 쓰지 않고 `state.status`도 그대로 둔다
+  - 계획 항목에 `name`을 더했다 (DESIGN 7절 예시에 없음). `items[...]["chosen"]`에 고른 후보 ID를 적는다
+  - `approve`는 `awaiting_approval` 상태에서만 받고, `approval.json`을 못 쓰면 승인하지 않는다
+  - `execution.json`을 못 쓰면 결과에 `record_error`를 붙인다 (복사는 이미 끝났으므로 되돌리지 않음)
+  - `undo_copies`는 `copied`인 항목만 보고, 계획 항목 순서로 `trashed`·`skipped`에 넣는다. 되돌리기 기록 파일은 만들지 않았다 (trace는 Task 12)
+  - 계획 상태 `plan.status`(`awaiting_approval`…)와 실행 상태 `state.status`(`waiting_approval`·`waiting_relink`)는 각각 DESIGN 7절·PLAN 이름을 따랐다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_execute.py -v` → 10 passed, `.venv/bin/pytest -q` → 69 passed
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_execute.py -v` → 10개 모두 `PASSED`, `10 passed in 0.30s`
+  - `.venv/bin/pytest -q` → `69 passed in 0.73s` (`test_no_other_module_writes`, Task 8 `test_ptx_refused` 포함)
+  - `.venv/bin/flake8 --max-line-length 120 tools/plan.py safety/execute.py safety/writeguard.py` → 출력 없음 (`rc=0`)
+  - writeguard 예외 확인 (일회용 스크립트): 백업 폴더 `.ptx` create → `ok`, 복구 폴더 `.ptx` create → `ptx`, 세션 `.ptx` create → `ptx`, 백업 폴더 `.ptx` run_file·trash → `ptx`
+- 커밋 메시지 제안: `feat(safety): Task 9 계획·승인·실행·되돌리기 추가 (백업 폴더 .ptx 예외 포함)`
+내가 확인한 것 (학생):
+결정 (학생): 유지 / 되돌림 / 수정 요청
+
 ## 9. 메모 — 영상·README 재료
 
 - 효과적이었던 방법 후보:

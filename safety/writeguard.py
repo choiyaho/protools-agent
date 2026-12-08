@@ -45,7 +45,8 @@ def _res(ok: bool, reason: str = "ok") -> dict:
 def check_write(op: str, target: Path, ctx: WriteContext) -> dict:
     target = Path(target)
     t = target.resolve()
-    if ".ptx" in (target.suffix.lower(), t.suffix.lower()):
+    # .ptx는 거부한다. 예외: 이 실행의 백업 폴더에 새로 만드는 세션 백업 (SPEC F10 "백업한 .ptx를 사람이 연다")
+    if ".ptx" in (target.suffix.lower(), t.suffix.lower()) and not (op == "create" and _inside(t, backup_dir(ctx))):
         return _res(False, "ptx")
     if op == "create":
         if not (_inside(t, recovery_dir(ctx)) or _inside(t, backup_dir(ctx))):
