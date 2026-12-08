@@ -620,6 +620,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 **규칙**
 - 경로는 검사 전에 `resolve()` (`..`·심볼릭 링크로 빠져나가기 방지)
 - `.ptx`는 어떤 op도 거부
+  - 예외 (12/09 학생 결정, Task 9): `create`이고 대상(`resolve()` 뒤)이 이 실행의 `backup_dir(ctx)` 안일 때만 허용. 아직 없는 파일 조건은 그대로 (SPEC F10 "백업한 `.ptx`를 사람이 연다")
 
 **할 일**
 - [ ] 테스트 (`send2trash`는 가짜로 바꾼다):
@@ -640,6 +641,11 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_ptx_refused(ctx):
       assert all(not check_write(op, ptx(ctx), ctx)["ok"] for op in ("create", "run_file", "append", "trash"))
 
+  def test_ptx_only_new_in_backup_dir(ctx):  # 12/09 추가, Task 9 후속: 백업 폴더에 새 .ptx만 허용
+      assert check_write("create", backup_dir(ctx) / "SongX.ptx", ctx)["ok"]
+      # 거부: 같은 자리 덮어쓰기, 백업 폴더 .ptx에 run_file·append·trash, 복구 폴더 .ptx, 세션 폴더 원본 자리,
+      #       backup_dir/../x.ptx, symlink_out(backup_dir)/x.ptx, run_dir/x.ptx에 run_file·append (위치는 허용, .ptx 규칙만으로 거부)
+
   def test_escape_refused(ctx, src):
       assert safe_copy(src, recovery_dir(ctx) / ".." / "x.wav", ctx)["ok"] is False
       assert safe_copy(src, symlink_out(recovery_dir(ctx)) / "x.wav", ctx)["ok"] is False
@@ -656,7 +662,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       assert not grep_sources([r"open\([^)]*['\"][wax]", r"shutil\.(copy|move)", r"os\.(remove|rename)", r"\.unlink\(", r"\.write_(text|bytes)\(", r"send2trash"])
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_writeguard.py -v` → 8 passed
+- [ ] 확인: `pytest tests/test_writeguard.py -v` → 9 passed
 - [ ] 커밋 (학생): `Add write guard as the only write path`
 
 ### Task 9 — 계획·승인·실행·되돌리기 (12/11)
@@ -1898,6 +1904,34 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 커밋 메시지 제안: `feat(safety): Task 9 계획·승인·실행·되돌리기 추가 (백업 폴더 .ptx 예외 포함)`
 내가 확인한 것 (학생):
 결정 (학생): 유지 / 되돌림 / 수정 요청
+
+### Task 9 — 후속: writeguard 예외 테스트 (테스트 세션, 2026-12-09)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_writeguard.py` (테스트 1개 추가, import에 `backup_dir`·`run_dir`), `docs/PLAN.md` (Task 8 규칙에 예외 한 줄, Task 8 테스트 목록에 새 테스트, 확인 개수 8 → 9, 이 기록). `safety/`·`conftest.py`·SPEC·DESIGN은 고치지 않았다
+- 한 일: Task 9 구현(`7cb41fd`)에 들어간 writeguard 예외(이 실행의 백업 폴더에 새 `.ptx`만 `create` 허용)를 고정하는 `test_ptx_only_new_in_backup_dir`를 추가했다. 예외를 넣기 전 버전(`f83905f`)에서는 허용 단언이 실패하는 것을 확인했다.
+- 가정 (학생 검토 필요):
+  - 거부 사례는 인수인계 목록 그대로 7+1개 (덮어쓰기 사례는 테스트가 `.ptx`를 직접 써 넣은 뒤 확인). 실패하면 허용된 (op, 경로) 목록이 그대로 보이게 단언했다. `reason`은 보지 않는다
+  - **학생 요청으로 추가 (12/09):** `run_dir(ctx) / "x.ptx"`에 `run_file`·`append`. 위치는 허용되는 자리라 `.ptx` 규칙만으로 거부된다. "`.ptx` 규칙을 `create`에만 걸도록" 잘못 고치면 이 두 사례만 잡는다
+  - **정정:** 앞서 "코드에서 `op == "create"` 조건을 빼도 통과할 것"이라고 한 것은 맞지만, 그건 테스트의 빈틈이 아니다. 백업 폴더에는 `create` 말고 어떤 op도 위치 규칙으로 허용되지 않아서, 그 조건을 빼도 동작이 같다 (같은 결과를 내는 코드). 변이 확인 결과로 확인했다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_writeguard.py -v` → 9 passed, `.venv/bin/pytest -q` → 70 passed
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_writeguard.py -v` → 9개 모두 `PASSED` (`test_ptx_only_new_in_backup_dir PASSED`), `9 passed in 0.15s`
+  - `.venv/bin/pytest -q` → `70 passed in 0.63s`
+  - 예외 전 버전 확인 (일회용, scratchpad): `git show f83905f:safety/writeguard.py`를 꺼내 pytest 플러그인이 `importlib`로 `safety.writeguard` 자리에 끼움 →
+    ```
+    tests/test_writeguard.py::test_ptx_only_new_in_backup_dir FAILED
+    >       assert check_write("create", b, ctx)["ok"] is True
+    E       assert False is True
+    ========================= 1 failed, 8 passed in 0.10s ==========================
+    ```
+  - run_dir 사례 추가 뒤 (같은 일회용 플러그인으로 현재 `writeguard.py`의 `.ptx` 줄만 바꾼 변이 2개):
+    - 현재 코드: `9 passed in 0.14s`, 전체 `70 passed in 0.61s`
+    - 변이 M1 (`op == "create" and` 삭제): `9 passed` — 동작이 같은 변이라 통과가 맞다
+    - 변이 M3 (`.ptx` 규칙을 `create`일 때만): `test_ptx_only_new_in_backup_dir` 실패, `AssertionError: assert [('run_file',...-0001/x.ptx')] == []` (run_dir 사례 2개가 잡음)
+    - f83905f: 여전히 `assert False is True`, `1 failed, 8 passed`
+- 커밋 메시지 제안: `test(writeguard): 백업 폴더 .ptx 예외 테스트 추가`
+내가 확인한 것 (학생):
+결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
 

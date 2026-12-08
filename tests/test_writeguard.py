@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 import safety.writeguard as wg
-from safety.writeguard import (WriteContext, check_write, recovery_dir, safe_append,
-                               safe_copy, safe_trash)
+from safety.writeguard import (WriteContext, backup_dir, check_write, recovery_dir,
+                               run_dir, safe_append, safe_copy, safe_trash)
 
 ROOT = Path(__file__).resolve().parent.parent
 RUN_ID = "R-20261209-0001"
@@ -142,6 +142,20 @@ def test_outside_refused(ctx, src):
 
 def test_ptx_refused(ctx):
     assert all(not check_write(op, ptx(ctx), ctx)["ok"] for op in ("create", "run_file", "append", "trash"))
+
+
+def test_ptx_only_new_in_backup_dir(ctx):  # 12/09 학생 결정 (Task 9): 이 실행의 백업 폴더에 새 .ptx만 허용 (SPEC F10)
+    b = backup_dir(ctx) / "SongX.ptx"
+    assert check_write("create", b, ctx)["ok"] is True
+    refused = [("run_file", b), ("append", b), ("trash", b),
+               ("create", ptx(ctx)), ("create", ctx.session_folder / "SongX.ptx"),
+               ("create", backup_dir(ctx) / ".." / "x.ptx"), ("create", symlink_out(backup_dir(ctx)) / "x.ptx"),
+               # 위치는 허용되는 run_dir: .ptx 규칙만으로 거부되어야 한다 (예외가 create·백업 폴더에만 걸림)
+               ("run_file", run_dir(ctx) / "x.ptx"), ("append", run_dir(ctx) / "x.ptx")]
+    b.parent.mkdir(parents=True, exist_ok=True)
+    b.write_bytes(b"ptx")
+    refused.append(("create", b))  # 덮어쓰기 금지
+    assert [(op, str(t)) for op, t in refused if check_write(op, t, ctx)["ok"]] == []
 
 
 def test_escape_refused(ctx, src):
