@@ -78,7 +78,7 @@
 | 6 | 증거 판정 | Claude | 12/09 | Task 6 테스트 통과 | 완료 |
 | 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 완료 |
 | 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 완료 |
-| 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 대기 |
+| 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 확인 대기 |
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 대기 |
 | 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 대기 |
 | 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 대기 |
@@ -1832,6 +1832,41 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 커밋 메시지 제안: `feat(tools): Task 7 실행 상태·후보 목록·검색·조사 도구 추가`
 내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) `.venv/bin/pytest tests/test_search.py -v` 직접 실행 → 12개 모두 `PASSED`, `12 passed in 0.25s`. `.venv/bin/pytest -q` → `59 passed in 0.57s`. 구현 커밋 `ea27399` (테스트 `17d54b8` 뒤), 원격 반영
 결정 (학생): 유지 (`inspect_candidate`의 판정 대상 표시 우회는 정리하지 않고 커밋)
+
+### Task 9 — 계획·승인·실행·되돌리기: 테스트 단계 (2026-12-09)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_execute.py` (새 파일, 테스트 10개), `docs/PLAN.md` (1절 상태, 이 기록). `tests/conftest.py`는 고치지 않았다
+- 한 일: PLAN Task 9의 테스트 10개를 그대로 옮기고, fixture `confirmed_and_open`·`two_kicks`·`planned`·`approved`·`approved_readonly`·`approved_two`·`executed_two`·`fake_trash`(자동)와 도우미 `tree`·`touch_bytes`·`ptx`·`read_run_file`·`append_byte`·`source_of`·`tree_outside_allowlist`·`tamper`·`copy_of`를 한 파일에 만들었다. 구현 파일은 만들지 않았다.
+- 가정 (학생 검토 필요):
+  - **`two_kicks`의 원래 경로:** 생성기는 같은 이름 항목 둘을 만들 수 있지만(`check_scenario` OK, M001·M002) `original_path`가 똑같다. **학생 결정(12/09): fixture에서 고친다** → `state_of` 뒤 `st.snapshot["missing"][1]["original_path"]`만 `/Volumes/Old2/…`로 바꾼다. `demo/`는 고치지 않았다. 원본은 `F2/A/Kick_01.wav`(M001 확인)·`F2/B/Kick_01.wav`(`variant: 1`, M002 확인)
+  - 상태 만들기: `state_of` → `search_candidates(st, item, "F2")` → 그 항목 후보 모두 `inspect_candidate` → `st.answers`에 확인 기록(`basis.type = "listen"`) → `refresh_item`. 후보는 ID가 아니라 `registry.all(item)`의 `path`로 고른다 (ID 번호에 기대지 않음)
+  - `confirmed_and_open`: 빠진 HH_01(M001)·SN_01(M002), M001만 확인 → M002가 `needs_human`으로 `excluded[0]`
+  - `approved_readonly`: `mini(readonly=True)`. 계획·승인 기록은 `runs/`(세션 폴더 밖)라 만들 수 있다고 본다
+  - **PLAN에 모양이 정해지지 않은 것:**
+    - `plan["items"][i]["dest"]`: 경로 문자열 (`/`로 나눔). 같은 이름이면 끝에서 두 번째 조각이 `item_id`
+    - `plan["items"][i]["source"]`: DESIGN 7절 예시의 키 이름을 썼다 (`source_of`)
+    - `excluded[].reason`: 테스트는 보지 않는다
+    - `execution.json`: 테스트는 파일 텍스트에 `"backup_failed"`가 들어 있는지만 본다 (위치는 상관없음)
+  - **`test_originals_untouched`의 "허용 목록 밖":** 시나리오 폴더 전체에서 복구 폴더와 `Session File Backups (agent)` 폴더를 뺀 모든 파일의 (상대 경로, sha256). `runs/`는 시나리오 폴더 밖(`tmp/runs`), 휴지통은 이 테스트에서 안 씀
+  - `fake_trash`: `safety.writeguard.send2trash`를 기록만 하는 함수로 바꾼다 (`test_writeguard.py`와 같은 대상)
+  - `test_plan_includes_only_confirmed`의 `st :=`는 PLAN 원문 그대로 (안 쓰는 변수)
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_execute.py -v` → 10 passed. 지금은 `ModuleNotFoundError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_execute.py -v` →
+    ```
+    tests/test_execute.py:13: in <module>
+        from safety.execute import approve, execute_plan, undo_copies
+    E   ModuleNotFoundError: No module named 'safety.execute'
+    =========================== short test summary info ============================
+    ERROR tests/test_execute.py
+    !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+    =============================== 1 error in 0.15s ===============================
+    ```
+  - `.venv/bin/pytest -q --ignore=tests/test_execute.py` → `59 passed in 0.48s`
+  - fixture 준비 확인 (일회용, scratchpad의 스텁 플러그인으로 `tools.plan`·`safety.execute`를 `NotImplementedError` 함수로 채움): `2 failed, 8 errors` — 10개 모두 원인이 `NotImplementedError`뿐. 검색·조사·사람 확인(`refresh_item` → `human_confirmed`)·`readonly`·`two_kicks` 준비는 구현 없이 끝까지 간다
+- 커밋 메시지 제안: `test(execute): Task 9 계획·승인·실행·되돌리기 테스트 추가`
+내가 확인한 것 (학생):
+결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
 
