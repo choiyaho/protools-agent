@@ -82,7 +82,7 @@
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 완료 |
 | 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 완료 |
 | 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 완료 |
-| 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 대기 |
+| 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 확인 대기 |
 | 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 대기 |
 | 15 | 연결 확인·리포트 | Claude | 12/14 | Task 15 테스트 통과 | 대기 |
 | 16 | 화면 | Claude + 학생 | 12/14–15 | 데모 E02·E06·E17을 직접 완주 | 대기 |
@@ -115,7 +115,7 @@
 | ~~LLM 공급자·모델 (키 발급 포함)~~ | 12/09 | **종결 (12/07):** Gemini 3.5 Flash Lite 무료 등급 (예비 3.1 Flash Lite → Ollama). Task 12까지는 FakeLLM | 13, 17 |
 | ~~고장 난 실제 세션 복사본이 있는지~~ | 12/08 | **종결 (12/07):** 스파이크 복제본 `test 1207`에서 Pro Tools로 직접 재현 | 18 |
 | 진단 검사 방식 A/B (SPEC D1) | 12/12 | A (둘 다 구현, 설정만 다름) | 17 |
-| 실행 한도 (SPEC F1) | 12/14 (도구 호출 횟수는 Task 13에서 실제 횟수를 보고 확정) | 40회 / 5회 / 600초 | 17 |
+| 실행 한도 (SPEC F1) | 12/14 (도구 호출 횟수는 Task 15 뒤 E06·E10 시험의 실제 횟수를 보고 확정) | 40회 / 5회 / 600초 | 17 |
 | 수용 기준 통과 조건 (SPEC 6절) | 12/14, **평가 전에 커밋** | SPEC 6절 제안값 | 17 |
 
 정하면 SPEC의 해당 칸을 학생이 고치고, 7절 "바뀐 결정"에 날짜와 이유를 적는다.
@@ -1012,26 +1012,53 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
 **인터페이스 (만듦)**
 - `RealLLM(client, model: str)`
+  - `client`는 SDK(google-genai)의 `Client`. `client.models.generate_content(**build_request(messages, tools))`를 부른다
 - `RealLLM.from_env() -> RealLLM`
-  - `.env`의 공급자·모델·키로 SDK 클라이언트를 만든다
+  - `load_env`로 `.env`를 읽고 모델·키로 SDK 클라이언트를 만든다
 - `.build_request(messages, tools) -> dict`
-  - 공급자 요청 본문
+  - SDK 객체가 아니라 일반 dict (SDK 없이 시험하려고):
+    ```text
+    {"model": str,
+     "contents": [{"role": "user"|"model", "parts": [{"text"} | {"function_call": {"id","name","args"}, "thought_signature"?} | {"function_response": {"id","name","response"}}]}],
+     "config": {"system_instruction": str,
+                "tools": [{"function_declarations": [{"name","description","parameters_json_schema"}]}],
+                "automatic_function_calling": {"disable": True}}}
+    ```
 - `.chat(...)`
-  - Task 12의 `LLM.chat`. 내부 메시지·도구 형식 ↔ 공급자 형식 변환
-  - 인자 JSON 파싱이 실패하면 `arguments: {"__invalid_json__": 원문}` → `dispatch`가 `invalid_args`
+  - Task 12의 `LLM.chat`. 내부 메시지·도구 형식 ↔ Gemini 형식 변환
+  - `tool_calls` 항목에 `"thought_signature"`가 더 있을 수 있다 (Gemini가 줬을 때만). 루프가 `tool_calls`를 그대로 `messages`에 넣으므로 `loop.py`는 고치지 않는다
+- `load_env(path: Path) -> None`
+  - `.env`의 `이름=값` 줄을 `os.environ`에 넣는다. 이미 있는 값은 바꾸지 않고, 파일이 없으면 아무것도 하지 않는다. 패키지를 더하지 않는다 (trace의 키 가리기가 `os.environ["LLM_API_KEY"]`를 본다)
+
+**학생 결정 (12/11)**
+- LLM 호출 하나의 제한 시간은 60초
+- 429·5xx 오류는 5·10·20·40초 간격으로 최대 4번 다시 시도한다 (SDK의 재시도 설정). 기다린 시간은 `limits.seconds`에 넣는다
+- 프롬프트 시험은 E02만. E06·E10 시험, 도구 호출 한도 확정, D1–D6 trace 모으기는 `finish`가 생기는 Task 15 뒤로 옮긴다
+- `test_bad_json_args`와 `"__invalid_json__"` 규칙은 뺀다 (Gemini는 인자를 dict로 준다). 대신 `test_malformed_call`
+
+**Gemini 규칙 (학생이 공식 문서에서 확인, 12/11)**
+- google-genai SDK의 generateContent를 쓴다. 버전은 3.0.0 미만으로 고정한다 (설치는 구현 세션)
+- 도구 호출 part의 `thought_signature`를 다음 요청에 그대로 돌려보내지 않으면 400 오류. 여러 개를 한 번에 부르면 첫 호출에만 붙어 온다
+- 여러 도구의 결과는 부른 순서대로 한데 묶어 보낸다
 
 **할 일**
 - [ ] 학생: 키를 `.env`에 넣는다 (Claude는 값을 읽지 않는다)
-- [ ] 학생: LLM 호출 하나의 제한 시간(초)을 정한다 → `RealLLM`에 넣는다. 루프는 호출 사이에서만 시간을 재서, 응답이 없는 호출은 `limits.seconds`로 끊지 못한다 (12/11 학생 지시, Task 12에서 발견)
+- [x] 학생: LLM 호출 하나의 제한 시간(초)을 정한다 → 60초 (12/11, 위 학생 결정)
 - [ ] 테스트:
   ```python
   def test_convert_tools():
-      req = RealLLM(client=FakeClient()).build_request(MSGS, tool_specs("A"))
+      req = RealLLM(client=FakeClient(), model="test-model").build_request(MSGS, tool_specs("A"))
       assert tool_names(req) == names(tool_specs("A"))
 
-  def test_bad_json_args():
-      r = RealLLM(client=FakeClient(args_text="{oops")).chat(MSGS, tool_specs("A"))
-      assert r["tool_calls"][0]["arguments"] == {"__invalid_json__": "{oops"}
+  # 12/11 추가 (학생 결정)
+  def test_system_prompt_separate():  # system은 config.system_instruction에만. automatic_function_calling은 꺼짐
+  def test_signature_round_trip(e02):  # 첫 응답의 b"SIG"가 두 번째 요청의 같은 function_call part에 있다
+  def test_tool_results_grouped():  # 호출 2개 + 결과 2개 → model content 하나, user content 하나. 순서·id·name, response는 dict
+  def test_no_empty_parts():  # content ""인 assistant → 빈 text part나 빈 parts를 보내지 않는다
+  def test_response_parts():  # 생각을 뺀 글만 text, arguments는 dict
+  def test_missing_ids_are_unique():  # id가 None이면 여러 번 불러도 서로 다른 id
+  def test_malformed_call():  # content None, candidates 빈 응답 → {"text": None, "tool_calls": []}
+  def test_load_env(tmp_path):  # 빈 줄·주석 건너뛰기, 있는 값 유지, 없는 파일은 오류 아님
 
   @pytest.mark.live
   def test_live_e02(e02):
@@ -1039,10 +1066,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       assert step_until_pause(st, RealLLM.from_env()) in ("waiting_approval", "finished")
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_llm_real.py -v` → 2 passed / `pytest -m live -k live_e02` → 1 passed
-- [ ] 프롬프트 시험: E02·E06·E10을 1번씩 → trace의 `reason`을 읽고 `agent/prompt.py`를 고친다. 고친 이유는 8절에
-- [ ] 도구 호출 한도 확정: 위 시험의 실제 도구 호출 횟수(trace의 `tool_call` 줄 수)를 재고, 재연결 뒤 `verify_links`·`finish`에 쓸 여유를 더해 학생이 F1의 40회를 확정한다 (12/11 학생 지시)
-- [ ] D1–D6마다 trace 한 줄씩 9절 메모에 모은다 (Agent 기준의 증거, 영상 재료)
+- [ ] 확인: `pytest tests/test_llm_real.py -v` → 9 passed, 1 deselected / `pytest -q` → 114 passed, 1 deselected / `pytest -m live -k live_e02` → 1 passed
+- [ ] 프롬프트 시험: E02를 1번 (E06·E10은 Task 15 뒤, 12/11 학생 결정) → trace의 `reason`을 읽고 `agent/prompt.py`를 고친다. 고친 이유는 8절에
 - [ ] 비용 추정: 1회 토큰 수 × 17사례 × 3회 × 2(재실행 여유) → 학생이 확인한 뒤 Task 17
 - [ ] 커밋 (학생): `Connect real LLM and tune system prompt`
 
@@ -1146,6 +1171,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   ```
 - [ ] 구현
 - [ ] 확인: `pytest tests/test_verify_report.py -v` → 10 passed
+- [ ] 프롬프트 시험: E06·E10을 1번씩 → trace의 `reason`을 읽고 `agent/prompt.py`를 고친다. 고친 이유는 8절에 (12/11 학생 결정: Task 13에서 옮김)
+- [ ] 도구 호출 한도 확정: 위 시험과 Task 13 E02 시험의 실제 도구 호출 횟수(trace의 `tool_call` 줄 수)를 재고, 재연결 뒤 `verify_links`·`finish`에 쓸 여유를 더해 학생이 F1의 40회를 확정한다 (12/11 학생 지시)
+- [ ] D1–D6마다 trace 한 줄씩 9절 메모에 모은다 (Agent 기준의 증거, 영상 재료. 12/11 학생 결정: Task 13에서 옮김)
 - [ ] 커밋 (학생): `Add link verification, finish tool and report`
 
 ### Task 16 — 화면 (12/14–15)
@@ -2197,6 +2225,37 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 커밋 메시지 제안: `feat(agent): Task 12 루프·trace·한도·FakeLLM 추가`
 내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/11) 학생: `agent/state.py`에 `paused_at` 한 줄 추가 승인, 단계 보고의 남은 위험 2개 검토. 기록 때 Claude가 다시 실행: `test_loop.py` 11 passed, 전체 105 passed. 구현은 아직 커밋 전
 결정 (학생): 유지. LLM 호출 제한 시간과 도구 호출 한도는 Task 13에서 정한다
+
+### Task 13 — 실제 LLM·프롬프트: 테스트 단계 (2026-12-11)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_llm_real.py` (새 파일, 테스트 10개), `docs/PLAN.md` (1절 상태, 2.2절 실행 한도, Task 13 인터페이스·결정·테스트 목록·확인 개수·프롬프트 시험, Task 15 할 일, 이 기록)
+- 한 일: `RealLLM`의 요청·응답 변환 테스트 8개, `load_env` 1개, live 1개를 썼다. SDK를 import하거나 설치하지 않았고 `.env`도 읽지 않았다. 구현 코드는 만들거나 고치지 않았다.
+- 가정 (학생 검토 필요):
+  - `load_env`는 `agent/llm.py`에 둔다
+  - tool 메시지의 `content`(JSON)를 푼 dict를 `function_response.response`에 감싸지 않고 그대로 넣는다
+  - 지시보다 조금 더 본 것: `test_convert_tools`는 도구 스키마가 `parameters_json_schema`에 그대로 있는지, `test_response_parts`는 SDK의 `args`가 `None`이면 `{}`인지 (아니면 루프의 `dict(None)`이 예외로 멈춘다), `test_missing_ids_are_unique`는 `RealLLM`을 새로 만들어도 안 겹치는지, `test_malformed_call`은 `candidates`·`parts`가 `None`인 응답, `test_load_env`는 값 안의 `=`
+- 학생이 질문에 답한 것 (12/11): Task 13의 "D1–D6마다 trace 한 줄씩"도 Task 15로 옮긴다 (E02만으로는 D1–D6이 모두 나오지 않을 수 있다)
+- 한계: 60초 제한과 재시도(5·10·20·40초), `from_env`, SDK 버전 고정, SDK가 이 dict를 실제로 받는지는 일반 테스트가 보지 않는다 (live 테스트와 구현 diff로 확인). `.env` 값의 따옴표·공백 처리도 보지 않는다
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_llm_real.py -v` → 9 passed, 1 deselected, `.venv/bin/pytest -q` → 114 passed, 1 deselected. 지금은 `ImportError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_llm_real.py -v` →
+    ```
+    E   ImportError: cannot import name 'RealLLM' from 'agent.llm' (…/agent/llm.py)
+    ERROR tests/test_llm_real.py
+    =============================== 1 error in 0.10s ===============================
+    ```
+  - `.venv/bin/pytest -q --ignore=tests/test_llm_real.py` → `105 passed in 1.30s`
+  - 도우미 점검 (일회용 스텁, scratchpad): `9 failed, 1 deselected`. 원인은 모두 스텁의 `NotImplementedError` (`test_signature_round_trip`은 루프가 그 예외를 잡아 `error`로 끝남). 같은 대본을 `FakeLLM`으로 돌리면 `waiting_human`까지 가고 `messages`에 `b"SIG"`가 남는다
+- 커밋 메시지 제안: `test(llm): Task 13 RealLLM·load_env 테스트 추가`
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+  - 테스트 10개(일반 9 + live 1)가 인수인계의 A 목록과 모두 대응한다. `google.genai`를 import하지 않고, 실제 `.env`를 읽는 것은 live 테스트의 `from_env`뿐이다
+  - 다시 실행: `ImportError: cannot import name 'RealLLM'` (예상한 실패), 나머지는 105 passed
+  - 테스트 수정이 꼭 필요한 문제는 찾지 못함
+  - 일반 9개가 모두 통과해도 모르는 것 (위 "한계"에 더해):
+    - 글과 도구 호출이 함께 온 응답을 다음 요청에 보낼 때 글이 빠져도 잡지 못한다
+    - 도구를 두 차례 이상 부른 대화에서 결과가 차례마다 따로 묶이는지는 보지 않는다 (한 차례만 본다)
+    - `test_live_e02`는 `finished`도 받지만 `finish`가 Task 15에 생기므로, 지금은 `waiting_approval`이어야 통과한다
+결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
 
