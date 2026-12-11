@@ -80,7 +80,7 @@
 | 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 완료 |
 | 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 완료 |
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 완료 |
-| 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 확인 대기 |
+| 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 완료 |
 | 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 대기 |
 | 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 대기 |
 | 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 대기 |
@@ -2119,8 +2119,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/flake8 --max-line-length 120 tools eval` → 출력 없음 (`rc=0`)
   - 테스트가 보지 않는 것 (일회용 스크립트, 모두 기대대로): responder 없을 때 `pause`·`pending`, `other`·`connect_drive`의 "모름", `memory` 근거, `run_check` C1–C4, 인자 오류 8가지, 시나리오 16개를 `dispatch`로 고정 순서대로 돌린 항목 상태가 정답표와 같음 (LLM 없이)
 - 커밋 메시지 제안: `feat(tools): Task 11 도구 묶음·세션 도구·사람 질문 추가`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/11) 학생: 단계 보고의 남은 위험 3개를 검토하고 질문, 외부 LLM으로 나가는 절대 경로 패치 지시, C2 가드 승인, `verify_links`·`finish`는 Task 15에서 만들기로 확인, 커밋 `6e71a7f`(테스트 `4f9310e` 뒤)·push. 기록 때 Claude가 다시 실행: `test_tools.py` 13 passed, 전체 92 passed
+결정 (학생): 유지. 절대 경로 숨기기와 C2 가드를 더한다
 
 ## 9. 메모 — 영상·README 재료
 
