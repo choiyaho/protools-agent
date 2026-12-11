@@ -80,7 +80,7 @@
 | 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 완료 |
 | 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 완료 |
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 완료 |
-| 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 대기 |
+| 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 확인 대기 |
 | 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 대기 |
 | 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 대기 |
 | 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 대기 |
@@ -845,9 +845,15 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - responder가 있으면 바로 답하고, 없으면 `state.pending`에 두고 `{"pause": "waiting_human", "question_id"}`
 - `record_answer(state, item_id: str, answer: dict) -> dict`
   - 답 기록(Task 6 모양)으로 정규화, 같은 항목의 이전 confirm은 `superseded`, 언급된 후보는 조사한 뒤 `refresh_item`
+  - `answer`는 셋 중 하나 (12/11 학생 결정. Task 12의 `LISTEN_YES`도 이 모양)
+    - `{"answers": [{"candidate_id", "verdict": "confirm"|"deny"|"unknown", "basis": "listen"|"memory"|"unique_id"|None, "note": str}, ...]}`
+    - `{"unknown": True}`
+    - `{"connected": True}`
+  - "모름"은 `kind`가 `confirm_candidate`일 때만 `state.answers`에 남긴다. `connect_drive`·`other`의 "모름"은 남기지 않아 항목이 `hold`가 되지 않는다 (12/11 학생 결정: E15의 정답은 `search_incomplete`)
+  - 어떤 질문의 답인지는 `state.pending`에서 안다: `ask_human`이 responder가 있든 없든 질문(`kind`·`listen`)을 `state.pending`에 두고, `record_answer`가 읽은 뒤 비운다 (12/11 학생 결정)
 - `eval.responder.BankResponder(responses: dict, scn_dir: Path)` · `.answer(question: dict, state) -> dict`
   - `listen`·`memory` 맵(`F2/상대 경로` → 맞다/아니다/모름) → confirm(근거 listen·memory)/deny/unknown
-  - `connect_drive`면 `drive_connectable`일 때 `folders/_offline/<F#>`를 `folders/<F#>`로 옮기고 `{"connected": True}`
+  - `connect_drive`면 `drive_connectable`일 때 `folders/_offline/<F#>`를 `folders/<F#>`로 옮기고 `{"connected": True}`. 옮길 폴더가 없으면 unknown (12/11 학생 결정, E15)
   - 그 밖은 unknown. **answer_key는 읽지 않는다**
 
 **할 일**
@@ -898,9 +904,11 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       confirm(two_cands, "C001")
       confirm(two_cands, "C002")
       assert states(two_cands) == {"C001": "condition_match", "C002": "human_confirmed"}
+
+  def test_drive_unknown_not_hold(state_of):  # 12/11 추가 (학생 결정): E15 모양(F2 unreadable). 모든 폴더 검색 → connect_drive에 "모름" → search_incomplete
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_tools.py -v` → 12 passed
+- [ ] 확인: `pytest tests/test_tools.py -v` → 13 passed
 - [ ] 커밋 (학생): `Add tool specs, dispatch, session tools and human questions`
 
 ### Task 12 — 루프·trace·한도 (12/12)
@@ -1279,6 +1287,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 6절: 쓰기 검사의 `.ptx` 예외 — `create`이고 이 실행의 백업 폴더 안이면 새 `.ptx`를 허용한다 (SPEC F10·AC5 "백업한 `.ptx`를 사람이 연다"). DESIGN 6절의 "`.ptx`… 쓰기 함수는 아예 만들지 않는다"와 어긋난다. 12/09 학생 결정, Task 9 `7cb41fd`, 테스트 `test_ptx_only_new_in_backup_dir` (`a778de2`)
 - 3절 `sessiontext.py`: 텍스트 입력의 `read_at` — "입력 받은 시각을 쓴다"를 `None` + `unavailable`에 `"read_at"`으로 (PLAN Task 10과 같게). 12/11 학생 결정
 - 5.2절: `B2-weak` 차단 두 줄(203–204행)을 빼고 경고에 W7(`cand.samples < item.clip_max_samples`)을 더한다. 215행 "B2-weak만 쓴다"도 고친다. SPEC F6과 같이. 12/11 학생 결정
+- 4.2절 `ask_human` 출력: `{choice, basis, note}`를 Task 11 `record_answer`의 세 모양(`{"answers": [...]}` / `{"unknown": true}` / `{"connected": true}`)으로. 12/11 학생 결정
 
 ## 8. 진행 기록
 
@@ -2046,6 +2055,46 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 한계: `eval/scenarios/E04.yaml` 19행 주석에 "B2-weak"가 남아 있다 (주석뿐이라 정답표에 영향 없음)
 - 커밋 메시지 제안: `test(evidence): 클립보다 짧은 후보 테스트를 차단에서 경고 W7로 변경`
 내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/11) 학생: 테스트 세션에서 진행, 커밋 `5b71d34`·push. 기록 때 Claude가 다시 실행: 전체 79 passed
+결정 (학생): 유지
+
+### Task 11 — 도구 묶음·사람 질문: 테스트 단계 (2026-12-11)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_tools.py` (새 파일, 테스트 13개), `docs/PLAN.md` (1절 상태, Task 11 인터페이스·테스트 목록·확인 개수 12 → 13, 7절 DESIGN 대기 목록, 이 기록)
+- 한 일: PLAN Task 11의 테스트 12개를 그대로 옮기고 `test_drive_unknown_not_hold`를 더했다. 시나리오와 응답 은행을 붙이는 fixture·도우미도 이 파일에 두었다. 구현 파일과 `conftest.py`는 만들거나 고치지 않았다.
+- 학생이 질문에 답한 것 (12/11, PLAN에 없던 빈칸):
+  - E15에는 `_offline` 폴더가 없는데 `drive_connectable: true`다 → `BankResponder`는 "모름"이라고 답한다. 새 테스트도 `drive_connectable: true`로 둔다
+  - `record_answer`에는 `kind`가 없다 → `state.pending`의 질문에서 읽는다
+- 가정 (학생 검토 필요):
+  - import 위치: `tools`에서 `dispatch`·`tool_specs`, `tools.human`에서 `ask_human`·`record_answer`, `tools.session`에서 `read_session`
+  - `{"answers": [...]}`는 후보 ID가 들어 있어 `state.pending`이 없어도 기록된다 (`test_latest_confirm_wins`가 `record_answer`를 바로 부른다)
+  - `ask_human` 결과의 자세한 모양은 정하지 않았다. 새 테스트는 최상위에 `error`·`connected` 키가 없는지만 본다
+  - `_searched`가 C001 = `Backup/HH_01.wav`, C002 = `Other/HH_01.wav`인지 먼저 확인한다
+- 구현 세션이 조심할 것:
+  - 순환 import: `agent/state.py`가 `tools.registry`를 가져오므로 `tools/__init__.py`가 먼저 실행된다. 거기서 `tools/session.py`가 `agent.state.init_items`를 맨 위에서 가져오면 `agent.state`를 먼저 import할 때 실패할 수 있다
+  - `test_tool_exception`은 `tools.search.search_candidates`를 바꿔 끼운다. `dispatch`가 함수를 미리 복사해 두면(`from tools.search import …`) 실패한다
+- 한계: responder가 없을 때 `{"pause": "waiting_human"}`과 `state.pending`, `{"unknown": True}`를 `record_answer`에 바로 주는 경우, `memory` 근거, `run_check`는 이 테스트가 보지 않는다
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_tools.py -v` → 13 passed, `.venv/bin/pytest -q` → 92 passed. 지금은 `ImportError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_tools.py -v` →
+    ```
+    tests/test_tools.py:11: in <module>
+        from eval.responder import BankResponder
+    E   ModuleNotFoundError: No module named 'eval.responder'
+    ERROR tests/test_tools.py
+    =============================== 1 error in 0.29s ===============================
+    ```
+  - `.venv/bin/pytest -q --ignore=tests/test_tools.py` → `79 passed in 0.61s`
+  - `.venv/bin/flake8 --max-line-length 140 tests/test_tools.py` → `127:21: F841 local variable 'st' is assigned to but never used` (PLAN 원문의 `st :=`)
+  - fixture 점검 (일회용 scratchpad 플러그인으로 없는 모듈을 `NotImplementedError` 스텁으로 채움): `13 failed`, 13개 모두 원인이 `NotImplementedError`뿐 (준비 단계 오류 없음)
+- 커밋 메시지 제안: `test(tools): Task 11 도구 묶음·사람 질문 테스트 추가`
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+  - 테스트 13개. PLAN 원문 12개는 한 줄도 다르지 않다 (스크립트로 대조). 나머지 1개는 12/11 학생 결정으로 더한 것
+  - 다시 실행: `ModuleNotFoundError: No module named 'eval.responder'` (예상한 실패)
+  - 테스트 수정이 꼭 필요한 문제는 찾지 못함
+  - 13개가 모두 통과해도 모르는 것 (위 "한계"에 더해):
+    - `test_bank_ignores_answer_key`는 "맵에 없는 후보에 모름"만 확인한다. `BankResponder`는 정답표를 받지 않고 생성된 폴더에도 정답표가 없어, `eval/scenarios/*.yaml`을 직접 여는 잘못은 잡지 못한다
+    - `test_bank_listen`은 상태만 보고 근거가 `listen`으로 기록됐는지는 보지 않는다
+    - `test_drive_unknown_not_hold`는 `connect_drive`만 본다. `other`의 "모름"도 남기지 않는지는 보지 않는다
 결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
