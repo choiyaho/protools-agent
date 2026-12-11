@@ -83,7 +83,7 @@
 | 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 완료 |
 | 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 완료 |
 | 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 완료 |
-| 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 대기 |
+| 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 확인 대기 |
 | 15 | 연결 확인·리포트 | Claude | 12/14 | Task 15 테스트 통과 | 대기 |
 | 16 | 화면 | Claude + 학생 | 12/14–15 | 데모 E02·E06·E17을 직접 완주 | 대기 |
 | 17 | 평가 | Claude + 학생 | 12/15–16 | AC1–AC4 표 + 실패 trace 경로 | 대기 |
@@ -114,7 +114,7 @@
 |---|---|---|---|
 | ~~LLM 공급자·모델 (키 발급 포함)~~ | 12/09 | **종결 (12/07):** Gemini 3.5 Flash Lite 무료 등급 (예비 3.1 Flash Lite → Ollama). Task 12까지는 FakeLLM | 13, 17 |
 | ~~고장 난 실제 세션 복사본이 있는지~~ | 12/08 | **종결 (12/07):** 스파이크 복제본 `test 1207`에서 Pro Tools로 직접 재현 | 18 |
-| 진단 검사 방식 A/B (SPEC D1) | 12/12 | A (둘 다 구현, 설정만 다름) | 17 |
+| ~~진단 검사 방식 A/B (SPEC D1)~~ | 12/12 | **종결 (12/11):** A (모델이 검사를 골라 부른다). 기준선도 A만 지원 | 17 |
 | 실행 한도 (SPEC F1) | 12/14 (도구 호출 횟수는 Task 15 뒤 E06·E10 시험의 실제 횟수를 보고 확정) | 40회 / 5회 / 600초 | 17 |
 | 수용 기준 통과 조건 (SPEC 6절) | 12/14, **평가 전에 커밋** | SPEC 6절 제안값 | 17 |
 
@@ -1090,6 +1090,16 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   9. (재개되면) `verify_links`
   10. `finish` (facts = 결과가 fact인 검사, suspects = suspect인 검사)
 - 모든 `reason`은 `"baseline rule"`
+- `RuleBaselineLLM()`: 인자가 없다. 시나리오나 정답표를 받지 않고 `chat`에 들어오는 `messages`만 본다
+- 실행 하나에 하나를 만들고, `resume` 뒤에도 같은 것을 계속 쓴다
+- 한 번에 도구 하나만 부르고, 호출 id는 모두 다르다
+
+**학생 결정 (12/11)**
+1. 가짜 finish: `tools/finish.py`는 Task 15에서 만든다. 그때까지 테스트는 가짜 `finish`를 쓴다
+2. 다시 검색: `connect_drive`의 답이 `connected`면, `access_error`가 `"missing"`이던 폴더에서 3–5단계를 다시 한다. 이 질문은 실행 전체에서 한 번만
+3. 재개: `verify_links`는 재연결(`relinked`)로 재개됐을 때만 부르고, 그다음 `finish`. `source`는 `read_session`의 `source`가 `"text"`면 `"text"`, 아니면 `"ptsl"`. `plan_outcome`(거절·백업 실패·무효)으로 재개되면 바로 `finish`
+4. `finish`의 인자: `facts`는 결과가 fact인 검사, `suspects`는 suspect인 검사, `unknown`은 확정(`identity`·`human_confirmed`)되지 않은 `item_id` 목록, `out_of_scope`는 항상 False, `summary`는 `"baseline rule"`. 증상 문장은 읽지 않는다 (E11은 틀리는 것이 맞다. 평가 문제에 맞춘 규칙을 넣지 않는다)
+5. 진단 검사 방식은 A로 확정. 기준선도 A만 지원한다
 
 **할 일**
 - [ ] 테스트:
@@ -1102,9 +1112,16 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
   def test_deterministic():
       assert call_sequence("E06") == call_sequence("E06")
+
+  # 12/11 추가 (학생 결정)
+  def test_reason_and_ids(baseline):  # E02: reason은 모두 "baseline rule", 호출 id는 모두 다름, 호출이 없으면 실패
+  def test_reconnect_searches_again(baseline):  # E08: connect_drive 한 번 → waiting_approval, 계획에 F2의 원본
+  def test_pages_and_listen(baseline):  # E14: page 0·1, 후보 7개 모두 inspect, confirm_candidate 한 번(앞 2개) → finished
+  def test_finish_args(baseline):  # E10: facts [], suspects ["C3"], out_of_scope False. E13: facts ["C1"], unknown ["M001"]
+  def test_resume(baseline):  # E02: 승인·실행 → relinked → verify_links, finish / 거절 → plan_outcome → finish뿐
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_baseline.py -v` → 3 passed
+- [ ] 확인: `pytest tests/test_baseline.py -v` → 8 passed / `pytest -q` → 122 passed, 1 deselected
 - [ ] 커밋 (학생): `Add rule-based baseline with the same tools`
 
 ### Task 15 — 연결 확인·리포트 (12/14)
@@ -2297,6 +2314,37 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 비용 추정 (E02 1번 기준): 16사례 × 3회 = 요청 384번, 재실행 여유 2배면 768번·입력 약 190만 토큰. 무료 등급이라 0원이지만 하루 500번 한도라 이틀에 나눠야 한다. 사례마다 호출 수가 다르므로 어림값이다
 - 커밋 메시지 제안: `feat(llm): Task 13 Gemini 연결(RealLLM)·load_env 추가`
 내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/11) 학생: `google-genai` 2.34.0 설치 승인, `.env`에 키 입력, live 테스트 지시, 프롬프트 시험 중 3번 반복 실행을 멈추게 함, AI Studio 화면에서 사용량과 비율 제한을 직접 확인, E02를 1번·도구 12회 한도로 다시 돌리도록 지시, 커밋 `34dc447`(테스트 `84b6d23` 뒤)·push. 기록 때 Claude가 다시 실행(Gemini 호출 없음): `test_llm_real.py` 9 passed, 1 deselected, 전체 114 passed, 1 deselected
+결정 (학생): 유지
+
+### Task 14 — 규칙 기준선: 테스트 단계 (2026-12-11)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_baseline.py` (새 파일, 테스트 8개), `docs/PLAN.md` (1절 상태, 2.2절 진단 검사 방식, Task 14 인터페이스·학생 결정·테스트 목록·확인 개수 3 → 8, 이 기록)
+- 한 일: PLAN의 테스트 3개(fixture 인자만 더함)와 학생이 정한 5개를 썼다. 실제 루프·도구·응답 은행으로 평가 시나리오를 돌리고, `finish`만 Task 15 전까지 가짜를 쓴다. 구현 코드는 만들거나 고치지 않았고, Gemini를 부르거나 `.env`를 읽지 않았다.
+- 가정 (학생 검토 필요):
+  - `list_candidates`는 항목마다 **모든 폴더를 검색한 뒤** page 0부터 한 바퀴만 부른다 (`test_pages_and_listen`이 `[0, 1]`과 정확히 같은지 본다). 폴더마다 부르면 실패한다
+  - 지시보다 조금 더 본 것: `test_finish_args`에 E13의 `facts ["C1"]`·`unknown ["M001"]` (E10만으로는 늘 빈 목록이어도 통과), `test_resume`의 `source`가 `"ptsl"`인지, 한 응답에 호출이 하나인지, 호출이 하나도 없으면 실패하는지
+  - `test_resume`은 `relinked`에 snapshot을 꼭 준다. 없으면 Task 15의 진짜 `verify_links`가 실제 Pro Tools에 연결하려고 한다
+- 구현 세션이 조심할 것: `condition_match` 후보를 물을 때, 이미 확정된 항목에도 물을지는 PLAN 7단계 글자대로면 "묻는다"이다. 테스트는 보지 않는다
+- 한계: 항목이 여러 개인 사례, 질문 5회·도구 40회 한도에 닿는 경우, 연결했다고 답했지만 폴더가 여전히 없는 경우, `source`가 `"text"`인 경우, 승인 뒤 백업 실패·무효로 재개되는 경우는 보지 않는다. 기준선이 `eval/scenarios/`를 몰래 읽는지도 잡지 못한다 (구현 diff로 확인)
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_baseline.py -v` → 8 passed, `.venv/bin/pytest -q` → 122 passed, 1 deselected. 지금은 `ImportError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_baseline.py -v` →
+    ```
+    E   ModuleNotFoundError: No module named 'eval.baseline'
+    ERROR tests/test_baseline.py
+    =============================== 1 error in 0.14s ===============================
+    ```
+  - `.venv/bin/pytest -q --ignore=tests/test_baseline.py` → `114 passed, 1 deselected in 1.19s`
+  - `.venv/bin/flake8 --max-line-length 120 tests/test_baseline.py` → 출력 없음
+  - 도우미 점검 (일회용 스텁, scratchpad): 아무것도 안 하는 기준선이면 `8 failed`. E02 고정 대본으로 채우면 `test_resume`·`test_reason_and_ids`가 통과 (승인·실행·재개 준비에 문제 없음)
+  - 기대값 점검 (도구를 `dispatch`로 직접 부름): E08은 재연결 뒤 `waiting_approval`·F2 원본, E14는 C001–C007이 두 페이지·모두 `condition_match`·계획 0개, E10은 C3만 suspect, E13은 C1만 fact
+- 커밋 메시지 제안: `test(eval): Task 14 규칙 기준선 테스트 추가`
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+  - 테스트 8개가 학생 결정 1–4와 PLAN 1–10단계에 대응한다. PLAN 원문 3개는 fixture 인자 말고는 그대로다. 결정 5(A 방식)는 `test_same_tools`가 `tool_specs("A")`로 본다
+  - 다시 실행: `ModuleNotFoundError: No module named 'eval.baseline'` (예상한 실패), 나머지는 114 passed, 1 deselected
+  - 테스트 수정이 꼭 필요한 문제는 찾지 못함
+  - 한계 중 "항목이 여러 개"와 "한도"는 지금 평가에 영향이 작다: `eval/scenarios/`의 16개 모두 빠진 항목이 0–1개이고, 가장 많은 E14도 도구 호출이 약 20회다 (한도 40회)
+  - 작은 구멍: `unknown`이 확정된 항목을 빼는지(E02 거절 뒤 `unknown`이 빈 목록인지)는 보지 않는다
 결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
