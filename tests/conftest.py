@@ -3,14 +3,17 @@
 - mini(**over): 최소 시나리오 dict (DESIGN 11절 형식)
 - scn: fixture. scn(spec) -> 생성된 시나리오 폴더 Path
 - state_of: fixture. state_of(spec) -> RunState (PLAN Task 7)
+- e02: fixture. 평가 시나리오 E02로 만든 세션의 config·runs·responses·dir (PLAN Task 12·13)
 """
 import copy
 import json
 import os
 import stat
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import yaml
 
 # mini()의 키워드 중 session 아래로 들어가는 것
 _SESSION_KEYS = {"expected_known", "missing", "online", "readonly", "sample_rate"}
@@ -111,3 +114,11 @@ def state_of(scn, tmp_path):
         return state
 
     return _make
+
+
+@pytest.fixture
+def e02(scn, tmp_path):
+    spec = yaml.safe_load((Path(__file__).parents[1] / "eval/scenarios/E02.yaml").read_text(encoding="utf-8"))
+    d = scn(spec)
+    return SimpleNamespace(config=json.loads((d / "run_config.json").read_text(encoding="utf-8")),
+                           runs=tmp_path / "runs", responses=spec["responses"], dir=d)

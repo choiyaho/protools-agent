@@ -2,6 +2,7 @@
 
 시나리오는 conftest의 mini() 위에 폴더와 응답 은행만 바꿔 만든다. 빠진 항목 M001 = HH_01.wav.
 """
+import json
 from pathlib import Path
 
 import pytest
@@ -171,3 +172,18 @@ def test_drive_unknown_not_hold(state_of):  # 12/11 추가 (학생 결정): E15 
     r = ask(st, kind="connect_drive")  # 옮길 _offline 폴더가 없으므로 drive_connectable: true여도 "모름"
     assert "error" not in r and "connected" not in r and st.counters["questions"] == 1
     assert st.items["M001"]["state"] == "search_incomplete"
+
+
+def test_dispatch_hides_paths(bank_state):  # 12/11 추가 (Task 12 세션): 모델에 절대 경로를 보내지 않는다 (DESIGN 4.3)
+    ask_listen(bank_state, "C001")
+    r = dispatch(bank_state, "propose_plan", {"reason": "x"})
+    folders = [f["path"] for f in bank_state.config["allowed_folders"]] + [str(bank_state.wctx.session_folder)]
+    assert r["included"] == 1 and not [p for p in folders if p in json.dumps(r, ensure_ascii=False)]
+    assert bank_state.plan["items"][0]["source"] == str(Path(folders[1]) / "Backup/HH_01.wav")
+
+
+def test_c2_ignores_own_versions(state_of):  # 12/11 추가 (Task 12 세션): 같은 세션의 다른 버전은 다른 프로젝트가 아니다
+    st = state_of(mini(online=[{"item": "BASS_01.wav", "samples": 48000, "sample_rate": 48000,
+                                "bit_depth": 24, "channels": 1, "where": "session"}]))
+    (Path(st.wctx.session_folder) / "SongM v2.ptx").write_bytes(b"other version")
+    assert dispatch(st, "run_check", {"reason": "x", "check": "C2"})["result"] == "none"

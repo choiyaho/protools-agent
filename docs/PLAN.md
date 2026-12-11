@@ -81,7 +81,7 @@
 | 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 완료 |
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 완료 |
 | 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 완료 |
-| 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 대기 |
+| 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 확인 대기 |
 | 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 대기 |
 | 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 대기 |
 | 15 | 연결 확인·리포트 | Claude | 12/14 | Task 15 테스트 통과 | 대기 |
@@ -906,9 +906,13 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       assert states(two_cands) == {"C001": "condition_match", "C002": "human_confirmed"}
 
   def test_drive_unknown_not_hold(state_of):  # 12/11 추가 (학생 결정): E15 모양(F2 unreadable). 모든 폴더 검색 → connect_drive에 "모름" → search_incomplete
+
+  def test_dispatch_hides_paths(bank_state):  # 12/11 추가 (Task 12 세션): propose_plan 결과에 절대 경로 없음, state.plan은 그대로
+
+  def test_c2_ignores_own_versions(state_of):  # 12/11 추가 (Task 12 세션): 세션 폴더의 "SongM v2.ptx" → C2는 none
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_tools.py -v` → 13 passed
+- [ ] 확인: `pytest tests/test_tools.py -v` → 15 passed
 - [ ] 커밋 (학생): `Add tool specs, dispatch, session tools and human questions`
 
 ### Task 12 — 루프·trace·한도 (12/12)
@@ -945,6 +949,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 도구 호출 수가 `limits.tool_calls`에 닿으면 `limit` (trace kind `limit`)
 - 경과 시간이 `limits.seconds` 이상이면 `limit`
 - 도구 없는 응답이 2번 연속이면 `error` (첫 번째에는 "도구를 부르거나 finish를 불러라" 메시지)
+- 사람을 기다린 시간(`waiting_human`·`waiting_approval`·`waiting_relink`)은 `limits.seconds`에 넣지 않는다. `resume`이 기다린 만큼 `state.deadline`을 늦춘다. 시각은 `time.time()`으로 잰다 (12/11 학생 결정)
+- 한 응답에 도구 호출이 여러 개면 순서대로 실행한다. 중간에 멈추면(질문·승인 대기 등) 나머지는 실행하지 않고 각 호출에 `{"error": "skipped"}`를 결과로 붙인다. 실행하지 않은 호출은 `tool_calls` 횟수에 세지 않는다 (12/11 학생 결정)
 
 **할 일**
 - [ ] 테스트:
@@ -956,6 +962,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_trace_reasons(ran_e02):
       lines = trace_lines(ran_e02)
       assert all(l["reason"] for l in lines if l["kind"] == "tool_call") and {l["kind"] for l in lines} <= KINDS  # DESIGN 8.1
+      assert count(ran_e02, "tool_call") == len(E02_SCRIPT)  # 12/11 추가: 줄이 없으면 위 all()은 그냥 통과한다
 
   def test_tool_limit(e02):
       st = start_run({**e02.config, "limits": {"tool_calls": 40, "questions": 5, "seconds": 600}}, e02.runs)
@@ -984,9 +991,14 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       st = start_run(e02.config, e02.runs)
       step_until_pause(st, FakeLLM([call("rm_rf"), *E02_SCRIPT]))
       assert result_of(st, 0)["error"] == "unknown_tool" and st.status in ("waiting_human", "waiting_approval")
+
+  # 12/11 추가 (학생 결정)
+  def test_wait_time_not_counted(e02, monkeypatch):  # waiting_human에서 time.time()을 +1000초 → 답으로 resume → limit가 아니라 waiting_approval
+  def test_rest_skipped_on_pause(e02):  # 한 응답에 ask_human + propose_plan → waiting_human, plan 없음. resume 뒤 호출마다 결과 하나, propose_plan은 skipped
+  def test_llm_exception(e02):  # llm.chat 예외 → "error", trace에 kind error (CLAUDE.md 규칙 8)
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_loop.py -v` → 8 passed / `pytest -q` → 전체 통과
+- [ ] 확인: `pytest tests/test_loop.py -v` → 11 passed / `pytest -q` → 전체 통과
 - [ ] 커밋 (학생): `Add agent loop with FakeLLM, trace and limits`
 
 **중간 점검 (12/12):** E02가 FakeLLM으로 승인 대기까지 가고, `runs/<id>/trace.jsonl`에 도구마다 이유가 남는다
@@ -2121,6 +2133,40 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 커밋 메시지 제안: `feat(tools): Task 11 도구 묶음·세션 도구·사람 질문 추가`
 내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/11) 학생: 단계 보고의 남은 위험 3개를 검토하고 질문, 외부 LLM으로 나가는 절대 경로 패치 지시, C2 가드 승인, `verify_links`·`finish`는 Task 15에서 만들기로 확인, 커밋 `6e71a7f`(테스트 `4f9310e` 뒤)·push. 기록 때 Claude가 다시 실행: `test_tools.py` 13 passed, 전체 92 passed
 결정 (학생): 유지. 절대 경로 숨기기와 C2 가드를 더한다
+
+### Task 12 — 루프·trace·한도: 테스트 단계 (2026-12-11)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_loop.py` (새 파일, 테스트 11개), `tests/test_tools.py` (테스트 2개 추가, `import json`), `tests/conftest.py` (fixture `e02`), `docs/PLAN.md` (1절 상태, Task 12 한도 규칙·테스트 목록·확인 개수 8 → 11, Task 11 테스트 목록·확인 개수 13 → 15, 이 기록)
+- 한 일: PLAN Task 12의 테스트 8개를 그대로 옮기고 3개를 더했다(기다린 시간, 건너뛴 호출, LLM 예외). Task 11에서 이미 구현한 동작 2개(절대 경로 숨기기, C2 가드)를 테스트로 고정했다. 구현 코드는 만들거나 고치지 않았다.
+- 가정 (학생 검토 필요):
+  - `test_rest_skipped_on_pause`: 호출 ID마다 tool 메시지가 **정확히 하나**인지 본다. `counters["tool_calls"]`가 실행한 5번만 세는지도 본다 (학생 결정 2)
+  - `test_wait_time_not_counted`: E02의 한도는 생성기 기본값 600초다. `time.time`을 +1000초로 바꿔 끼운다
+  - `test_llm_exception`: trace의 `error` 줄은 1개 이상이면 통과
+- 구현 세션이 조심할 것:
+  - `E02_SCRIPT`는 여러 테스트가 함께 쓰는 목록이다. `FakeLLM`이 받은 목록에서 직접 꺼내면(`pop`) 다른 테스트가 깨진다
+  - 시각은 `time.time()`으로 부른다. `from time import time`이면 바꿔 끼우기가 안 된다
+  - 언제 멈췄는지 기억할 곳이 `RunState`에 없다. `agent/state.py`를 고쳐야 하면 PLAN Task 12 파일 목록에 없으니 먼저 묻는다
+- 한계: `test_no_secret_in_trace`는 `FakeLLM`이 키를 쓰지 않아 실제 LLM의 예외 메시지에 키가 섞이는 경우는 보지 않는다 (Task 13). `waiting_approval`·`waiting_relink`의 기다린 시간, `plan_outcome`·`relinked` resume, 한 응답 중간에 한도에 닿는 경우도 보지 않는다
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_loop.py -v` → 11 passed, `.venv/bin/pytest -q` → 105 passed. 지금은 `ImportError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_loop.py -v` →
+    ```
+        from agent.llm import FakeLLM
+    E   ModuleNotFoundError: No module named 'agent.llm'
+    ERROR tests/test_loop.py
+    =============================== 1 error in 0.06s ===============================
+    ```
+  - `.venv/bin/pytest -q --ignore=tests/test_loop.py` → `94 passed in 0.76s`
+  - 변이 확인 (scratchpad 복사본): `dispatch`의 `_hide_paths` 호출을 빼면 `test_dispatch_hides_paths`만, `_online_facts`의 가드를 빼면 `test_c2_ignores_own_versions`만 실패 (각각 `1 failed, 14 passed`)
+  - fixture 점검 (일회용 스텁): 11개 모두 원인이 `NotImplementedError`뿐. `E02_SCRIPT`의 호출 6개를 루프 없이 `dispatch`로 차례로 부르면 오류 없이 `waiting_approval`, 계획 항목 1개 (응답 은행이 있을 때와 `LISTEN_YES`로 답할 때 모두)
+  - `.venv/bin/flake8 --max-line-length 140` → E501 1건, E741 2건, F841 1건 (모두 PLAN 원문 줄)
+- 커밋 메시지 제안: `test(loop): Task 12 루프·trace·한도 테스트 추가, Task 11 동작 고정 테스트 2개 추가`
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+  - `test_loop.py` 11개: PLAN 원문 8개는 한 줄도 다르지 않다 (스크립트로 대조). 나머지 3개는 12/11 학생 결정으로 더한 것
+  - 다시 실행: `test_loop.py`는 `ModuleNotFoundError: No module named 'agent.llm'` (예상한 실패), 나머지는 94 passed
+  - **보완한 것 1개 (학생 지시로 단언 추가, 12/11):** `test_trace_reasons`는 trace에 `tool_call` 줄이 하나도 없어도 통과한다 (빈 목록의 `all`). `tool_call` 줄이 있어야 한다고 보는 테스트가 11개 중 하나도 없다. 이 줄의 `reason`이 Agent 기준의 증거(D1–D6)다. 단언 한 줄(`count(ran_e02, "tool_call") == len(E02_SCRIPT)`)을 더해 막았다
+  - 작은 구멍: `test_no_tool_twice`는 "연속 2번"과 "모두 합해 2번"을 구별하지 않는다
+결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
 
