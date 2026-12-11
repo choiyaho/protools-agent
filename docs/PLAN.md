@@ -2257,6 +2257,48 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     - `test_live_e02`는 `finished`도 받지만 `finish`가 Task 15에 생기므로, 지금은 `waiting_approval`이어야 통과한다
 결정 (학생): 유지
 
+### Task 13 — 실제 LLM·프롬프트: 구현 단계 (2026-12-11)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `agent/llm.py` (`RealLLM`, `load_env`), `requirements.txt` (`google-genai==2.34.0`과 하위 패키지 13개, 설치는 학생 승인), `.env.example` (주석), `docs/PLAN.md` (이 기록)
+- 한 일:
+  - 내부 메시지·도구를 Gemini 요청으로, Gemini 응답을 내부 형식으로 바꾸는 `RealLLM`과 `.env`를 읽는 `load_env`를 만들었다
+  - 호출 제한 시간 60초와 재시도를 넣었다. 실제 Gemini 호출(live)은 아직 하지 않았다
+- 가정 (학생 검토 필요):
+  - **재시도는 SDK 설정 대신 `RealLLM._generate`가 직접 한다 (학생 결정의 "SDK의 재시도 설정"과 다름).** SDK 2.34.0의 재시도를 켜면 오류 코드를 지정해도 시간 초과·연결 실패까지 다시 시도한다 (`_api_client.py` 683–687행). "429·5xx만"과 "60초 넘으면 error"를 지킬 수 없다
+  - `LLM_MODEL`이 비어 있으면 `gemini-3.5-flash-lite`. `LLM_API_KEY`가 비어 있으면 `from_env`가 `RuntimeError`
+  - `.env` 값의 앞뒤 공백과 따옴표는 뗀다. `.env` 위치는 저장소 맨 위
+- SDK 확인 (google-genai 2.34.0 코드):
+  - 시간 단위: 밀리초 (`types.py` `HttpOptions.timeout`) → `60_000`
+  - 재시도 기본값: `retry_options`를 주지 않으면 재시도 없음. 주면 횟수 5번(첫 시도 포함), 첫 대기 1초, 2배씩, 최대 60초, 무작위 지연 0–1초, 408·429·500·502·503·504 + 시간 초과·연결 실패
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_llm_real.py -v` → 9 passed, 1 deselected, `.venv/bin/pytest -q` → 114 passed, 1 deselected
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_llm_real.py -v` → `9 passed, 1 deselected`
+  - `.venv/bin/pytest -q` → `114 passed, 1 deselected`
+  - `.venv/bin/flake8 --max-line-length 120 agent` → 출력 없음 (rc=0)
+  - 일회용 스크립트 (커밋 안 함, 실제 SDK + 이 Mac 안의 가짜 서버 + 가짜 키, `.env`는 읽지 않음): 429·500·503·504는 5초 뒤 재시도, 429가 계속되면 요청 5번(5·10·20·40초) 뒤 예외, 400·401·403·404·408은 재시도 안 함, 시간 초과는 재시도 안 함, 서명 바이트 그대로 전송, 키는 헤더에만 있음 → 모두 기대대로
+- 한계:
+  - 실제 Gemini가 이 요청을 받는지는 live 테스트에서 확인한다. SDK가 도구 스키마 이름을 `parameters_json_schema`(snake_case) 그대로 보내는 것이 가장 먼저 볼 곳이다
+  - 60초는 시도 하나의 한도다. 느린 5xx가 계속되면 호출 하나가 최대 60초 × 5 + 75초까지 걸린다
+  - 하루 한도(RPD 500)를 다 쓴 429도 75초를 기다린 뒤 `error`가 된다
+- live 확인 (12/11, 학생이 `.env`에 키를 넣고 요청): `.venv/bin/pytest -m live -k live_e02 -v` → `1 passed, 114 deselected in 8.71s`. 1번만 돌렸다
+  - 도구 호출 7번: `read_session` → `run_check` C1 → `search_candidates` F1 → F2 → `inspect_candidate` → `ask_human` → `propose_plan`, `waiting_approval`에서 멈춤. 계획에 넣은 파일은 E02 정답표의 원본과 같다
+  - Gemini가 SDK의 `parameters_json_schema`와 서명이 든 요청을 받는 것을 확인했다 (위 한계의 첫 항목 해소)
+  - 프롬프트에서 고칠 점: `reason`이 "왜"가 아니라 "무엇을 하는지"만 적는다 (예: F1을 먼저 찾은 이유가 없음). 질문에 `C001` 같은 내부 ID가 나오고, 선택지가 `["C001"]`뿐이다
+- 프롬프트 시험 (12/11, `agent/prompt.py`): 고친 뒤 E02를 3번 시작 → **0/3 통과**. 2번은 도구 40회 한도에서 끝났고 3번째는 학생이 멈추라고 해서 17회에서 중단 (학생은 1번을 요청했는데 Claude가 3번을 돌렸다)
+  - 좋아진 것: `reason`에 근거가 나온다 (예: "F1 폴더에서 후보를 찾지 못했으므로, 남은 허용 폴더 F2에서…")
+  - 나빠진 것: "ID 대신 파일 이름으로 쓴다"를 `ask_human`의 `listen`에도 적용해 3번 모두 오류가 났다. 2번은 이 오류를 "사용자가 아니라고 답했다"로 지어내 말했다. 잘못된 복사 계획은 만들지 않았다 (상태는 코드가 정하므로)
+  - 아직 없는 `finish`를 10–34번 되풀이해 불러 호출을 낭비했다. 같은 도구가 계속 실패해도 루프는 40회까지 멈추지 않는다
+  - 다시 고친 것 (아직 시험 안 함): 이름으로 쓰는 것은 `question`·`options`만이라고 좁히고, "error면 사용자는 답하지 않은 것"을 더했다
+  - 사용량 (학생 AI Studio 화면): 3.5 Flash Lite 하루 158/500, 분당 최고 19/15. 429가 났지만 재시도로 실행이 이어졌다
+- 다시 고친 프롬프트 시험 (12/11, 학생 지시로 1번, 도구 호출 한도 12): **`waiting_approval`, 도구 호출 8번** (1/1). 계획에 넣은 파일은 E02 정답표의 원본과 같다. 일회용 스크립트로 돌렸다
+  - `listen`에 ID(`C001`)를 바르게 넣었다. `ask_human`을 처음 부를 때 `item_id`를 빠뜨려 오류가 났지만, 지어내지 않고 고쳐서 다시 불렀다
+  - 남은 것: 선택지가 "맞다 / 아니다 / 모름"이 아니라 "파일 위치 / 모두 아니다 / 모름"이다. F1을 먼저 찾은 이유는 여전히 약하다
+  - Gemini 요청 8번 (재시도 0), 토큰 입력 19,496 · 출력 696
+- 비용 추정 (E02 1번 기준): 16사례 × 3회 = 요청 384번, 재실행 여유 2배면 768번·입력 약 190만 토큰. 무료 등급이라 0원이지만 하루 500번 한도라 이틀에 나눠야 한다. 사례마다 호출 수가 다르므로 어림값이다
+- 커밋 메시지 제안: `feat(llm): Task 13 Gemini 연결(RealLLM)·load_env 추가`
+내가 확인한 것 (학생):
+결정 (학생):
+
 ## 9. 메모 — 영상·README 재료
 
 - 효과적이었던 방법 후보:
