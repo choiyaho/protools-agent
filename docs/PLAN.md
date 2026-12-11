@@ -393,7 +393,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 **인터페이스 (만듦)**
 - 사람 답 기록 (모양): `{"item_id", "candidate_id": str | None, "verdict": "confirm"|"deny"|"unknown", "basis": {"type": "unique_id"|"listen"|"memory", "note": str, "at": str} | None, "superseded": bool}`
 - `judge(item: dict, cand: dict, siblings: list[dict], answers: list[dict], session_rate: int | None, folders: dict[str, str]) -> dict`
-  - 반환: `{"blocked": None|"B1"|"B2"|"B2-weak"|"human", "warnings": list[str], "state": "identity"|"human_confirmed"|"condition_match"|"rejected", "basis": dict | None}`
+  - 반환: `{"blocked": None|"B1"|"B2"|"human", "warnings": list[str], "state": "identity"|"human_confirmed"|"condition_match"|"rejected", "basis": dict | None}`
   - 규칙은 DESIGN 5.2절. `siblings`는 그 항목의 **전체** 후보
 - `aggregate(cands: list[dict], answers: list[dict], folders: dict[str, str]) -> str`
   - DESIGN 5.3절 (판정 전 후보 줄 포함)
@@ -415,8 +415,11 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_b1_needs_expected():
       assert judge(ITEM, C, [C], [], 48000, {})["blocked"] is None
 
-  def test_b2_weak():
-      assert judge({**ITEM, "clip_max_samples": 96000}, C, [C], [], 48000, {})["blocked"] == "B2-weak"
+  def test_w7_shorter_than_clip():  # 12/11 학생 결정: B2-weak 차단 → 경고 W7
+      v = judge({**ITEM, "clip_max_samples": 96000}, C, [C], [], 48000, {})
+      assert (v["state"], v["blocked"]) == ("condition_match", None) and "W7" in v["warnings"]
+      for clip, c in ((48000, C), (24000, C), (None, C), (96000, {**C, "facts": {**C["facts"], "samples": None}})):  # 같음·더 김·한쪽을 모름
+          assert "W7" not in judge({**ITEM, "clip_max_samples": clip}, c, [c], [], 48000, {})["warnings"]
 
   def test_b2_exact():
       assert judge({**ITEM, "source_ranges": [{"start": 0, "end": 60000}]}, C, [C], [], 48000, {})["blocked"] == "B2"
@@ -1270,9 +1273,12 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | 2026-12-08 | DESIGN 수정 시점 | 결정할 때마다 DESIGN 반영 | DESIGN 변경은 모아서 한 번에 고친다. 그때까지 구현은 DESIGN을 따르되, SPEC과 어긋나면 SPEC을 우선한다 (어긋난 점은 아래 대기 목록에) | 학생 결정. 대기 목록은 이 절 아래 |
 | 2026-12-09 | DESIGN 1차 일괄 수정 (5.1·5.3·11.2) | — | 대기 목록 6개 반영: 검사의 사용 중 파일(online ∪ facts 키), C3 못 읽은 파일 처리, E13 "아니다" → `not_found` 유지(SPEC AC2 범주 C 허용), `variant`·`where` 생성 위치·`verify`·`must_not` 어휘 | 학생 지시로 Claude가 DESIGN 수정 (CLAUDE.md "DESIGN은 고치지 않는다"의 예외) |
 | 2026-12-07 | LLM 공급자·모델 (Task 13, 17) | 미정 (기본값 FakeLLM) | Gemini API 무료 등급 `Gemini 3.5 Flash Lite`. 한도가 모자라면 `Gemini 3.1 Flash Lite`(별도 한도), 그다음 Ollama 로컬 모델. 키는 `.env`의 `LLM_API_KEY`, 호출은 `agent/llm.py` 한 곳. `google-genai` 설치는 Task 13에서 승인 | 비용 0원. AI Studio 무료 한도(12/07 확인): 3.5·3.1 Flash Lite 각 RPM 15 / TPM 250K / RPD 500, Flash 계열은 RPD 20이라 평가 불가. 평가 1회 추정 250~400 요청 (학생 결정) |
+| 2026-12-11 | 차단 규칙 B2-weak (SPEC F6) | 가장 긴 클립보다 짧은 후보는 차단 (12/07에 정한 약한 배제) | 차단하지 않고 경고 W7을 붙여 사람에게 묻는다. 확정은 그대로 사람 확인으로만 | 클립 길이는 타임라인 길이라, Elastic Audio로 늘인 클립은 원본 파일보다 길 수 있다. 차단하면 진짜 원본이 탈락한다 (학생 결정) |
 
 **DESIGN 일괄 수정 대기 목록** (반영하면 지운다)
 - 6절: 쓰기 검사의 `.ptx` 예외 — `create`이고 이 실행의 백업 폴더 안이면 새 `.ptx`를 허용한다 (SPEC F10·AC5 "백업한 `.ptx`를 사람이 연다"). DESIGN 6절의 "`.ptx`… 쓰기 함수는 아예 만들지 않는다"와 어긋난다. 12/09 학생 결정, Task 9 `7cb41fd`, 테스트 `test_ptx_only_new_in_backup_dir` (`a778de2`)
+- 3절 `sessiontext.py`: 텍스트 입력의 `read_at` — "입력 받은 시각을 쓴다"를 `None` + `unavailable`에 `"read_at"`으로 (PLAN Task 10과 같게). 12/11 학생 결정
+- 5.2절: `B2-weak` 차단 두 줄(203–204행)을 빼고 경고에 W7(`cand.samples < item.clip_max_samples`)을 더한다. 215행 "B2-weak만 쓴다"도 고친다. SPEC F6과 같이. 12/11 학생 결정
 
 ## 8. 진행 기록
 
@@ -1978,6 +1984,69 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     - `test_ptsl_read_only`는 읽기가 오류로 일찍 끝나도 통과한다
     - `timeout`·`read_failed` 오류
 결정 (학생): 유지
+
+### Task 10 — Session Info 텍스트·PTSL 어댑터: 구현 단계 (2026-12-11)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `adapters/sessiontext.py`, `adapters/ptsl.py` (새 파일), `adapters/__init__.py` (비어 있던 파일), `demo/make_session.py`, `docs/PLAN.md` (7절 DESIGN 대기 목록 한 줄, 이 기록). `tests/`·`eval/`은 고치지 않았다
+- 한 일: `parse_session_text`(텍스트 → SessionSnapshot), `read_via_ptsl`(열린 세션을 읽기만, 오류 5종), `read_snapshot`(입력 방식별 분배 + `.ptx` 해시·시각)을 만들었다. 생성기는 `input_mode: text`면 `session_info.txt`를 만들고 `session_text_path`를 채운다.
+- 가정 (학생 검토 필요):
+  - **텍스트의 세션 이름 확인 (문서에 없음):** `SESSION NAME`이 `.ptx` 이름과 다르면 `wrong_session`. SPEC F2의 "다르면 읽지 않는다"를 텍스트 입력에도 적용했다
+  - **`_`로 깨진 이름의 기준:** 텍스트 전체가 ASCII이고 어떤 이름에 `_`가 3개 이상 이어지면 `read_failed`. 영문 세션에 `a___b.wav` 같은 이름이 정말 있으면 텍스트 입력이 거부된다 (PTSL은 됨)
+  - 파일 목록 절이 하나도 없으면 "빠진 파일 0개"가 아니라 `read_failed`
+  - `track`·`clip_max_samples`는 클립 목록과 트랙 EDL에서 얻는다. 같은 파일 이름이 둘이거나, 한 클립 이름이 두 파일을 가리키거나, 길이가 Samples 단위가 아니면 None으로 두고 `unavailable`에 적는다 (틀린 길이로 후보를 탈락시키지 않으려고). 트랙 이름은 Pro Tools가 붙인 `(Stereo)`까지 그대로다
+  - `get_file_location`은 한 번에 1000개까지만 준다 (py-ptsl 고정값). 1000개가 오면 뒤가 잘렸을 수 있어 `unavailable`에 `missing`·`online`을 적는다
+  - `.ptx` 해시·시각은 세션을 읽기 **전에** 잰다. 읽는 사이에 저장되면 실행 전 확인(SPEC F8-3)에서 걸린다
+  - 시동 디스크: 볼륨 이름이 `Macintosh HD`이거나 `/Volumes/<이름>`이 `/`를 가리키면 `/`, 그 밖은 `/Volumes/<이름>/`
+- 한계·확인 필요:
+  - 실제 Pro Tools에서는 돌려 보지 않았다 (학생이 확인)
+  - **B2-weak의 위험 (확인 안 함, 학생 판단):** `clip_max_samples`는 타임라인 위의 길이다. Elastic Audio로 늘인 클립은 원본 파일보다 길 수 있어, 진짜 원본이 "가장 긴 클립보다 짧다"로 탈락할 수 있다 → 12/11 학생 지시로 규칙 변경 (아래 후속 기록)
+  - `eval/scenarios/E16.yaml`의 주석 "생성기는 아직 session_info.txt를 만들지 않음 (Task 10)"은 이제 사실이 아니다. 구현 세션은 `eval/scenarios/`를 고치지 않으므로 남겨 둔다 → 12/11 학생 지시로 고침 (아래 후속 기록)
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_adapters.py -v` → 9 passed, `.venv/bin/pytest -q` → 79 passed
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_adapters.py -v` → 9개 모두 `PASSED`, `9 passed in 0.24s`
+  - `.venv/bin/pytest -q` → `79 passed in 0.50s`
+  - `.venv/bin/flake8 --max-line-length 120 adapters demo` → 출력 없음 (`rc=0`)
+  - 테스트가 보지 않는 것 (일회용 스크립트, 모두 기대대로): 외장 볼륨 경로, 샘플의 `track`·`clip_max_samples`, 모호하면 None, CRLF·CR 줄바꿈, PTSL `timeout`·`read_failed`, 다른 세션이면 `session_path`만 부르고 닫음, 시나리오 16개를 fake·text로 읽은 빠진 파일 목록이 같음
+- 커밋 메시지 제안: `feat(adapters): Task 10 Session Info 텍스트·PTSL 어댑터 추가`
+내가 확인한 것 (학생):
+결정 (학생):
+
+### Task 10 — 후속: B2-weak 차단 → 경고 W7, E16 주석 (구현 세션, 2026-12-11)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `safety/evidence.py`, `eval/scenarios/E16.yaml` (주석 1줄, 학생 지시로 규칙 11의 예외), `docs/PLAN.md` (Task 6 인터페이스, 7절 표·DESIGN 대기 목록, 이 기록). `tests/`·SPEC·DESIGN은 고치지 않았다
+- 한 일: 가장 긴 클립보다 짧은 후보를 탈락시키지 않고 경고 W7을 붙여 사람에게 묻게 했다. E16 주석을 "생성기가 session_info.txt도 만든다"로 고쳤다.
+- 가정 (학생 검토 필요):
+  - 규칙을 없애지 않고 경고로 남겼다. B1·B2가 꺼져 있어, 실제 세션에서 길이를 볼 단서가 이것뿐이다
+  - 대신 정말 잘린 파일도 자동으로 빠지지 않고 질문으로 온다 (질문 한도 5회에 영향). 확정은 그대로 사람 확인으로만 한다
+- 한계·확인 필요:
+  - `tests/test_evidence.py`의 `test_b2_weak`가 옛 규칙(`blocked == "B2-weak"`)을 고정하고 있어 **실패한다**. 테스트 세션에서 새 규칙으로 바꾼다 (PLAN Task 6의 테스트 목록도)
+  - SPEC F6: 학생 승인을 받아 Claude가 고쳤다 (12/11, "SPEC은 고치지 않는다"의 예외). B2 적용 조건을 "소스 오프셋을 알 때만 (현재 얻을 수 없어 꺼짐, F2)"로, 경고 표에 "W7 | 가장 긴 클립보다 짧음 (Elastic Audio로 늘인 클립은 원본보다 길 수 있어 차단하지 않음)" 추가
+  - Elastic Audio 클립이 EDL에 실제로 어떻게 나오는지는 Pro Tools에서 확인하지 않았다
+- 확인 방법과 기대 결과: `.venv/bin/pytest -q` → 지금은 `1 failed, 78 passed` (`test_b2_weak`). 테스트를 새 규칙으로 바꾼 뒤 79 passed
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest -q` → `FAILED tests/test_evidence.py::test_b2_weak - AssertionError: assert None == ...`, `1 failed, 78 passed in 0.67s`
+  - `.venv/bin/python -m demo.make_session --check eval/scenarios/*.yaml` → 16개 모두 `OK`
+  - `.venv/bin/flake8 --max-line-length 120 safety adapters demo` → 출력 없음 (`rc=0`)
+  - 새 규칙 (일회용 스크립트): 짧음 → `condition_match`·`blocked=None`·W7, 항목 상태 `needs_human`. 같음·더 김·클립 길이 모름·후보 헤더 못 읽음 → W7 없음. 짧아도 근거 있는 사람 확인 → `human_confirmed`. 소스 오프셋을 알면 B2 차단 유지
+  - 평가 시나리오 후보 20개 중 클립보다 짧은 것 0개 → 정답표에 영향 없음
+- 커밋 메시지 제안: `fix(safety): 클립보다 짧은 후보를 차단(B2-weak) 대신 경고 W7로 변경`
+내가 확인한 것 (학생):
+결정 (학생):
+
+### Task 10 — 후속: W7 테스트 (테스트 세션, 2026-12-11)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_evidence.py` (`test_b2_weak` → `test_w7_shorter_than_clip`), `docs/PLAN.md` (Task 6 테스트 목록, 이 기록). 구현 코드는 고치지 않았다
+- 한 일: 클립보다 짧은 후보가 `condition_match`·`blocked=None`·W7인지, 길이가 같거나 더 길거나 한쪽을 모르면 W7이 없는지 보게 바꿨다. Task 6 테스트 개수는 14개 그대로다.
+- 가정: "더 길다"는 후보 48000샘플 > 클립 24000샘플, "모른다"는 `clip_max_samples`가 None이거나 후보 `samples`가 None인 경우로 시험한다
+- 확인 방법과 기대 결과: `.venv/bin/pytest -q` → 79 passed
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest -q` → `79 passed in 0.83s`
+  - `.venv/bin/pytest tests/test_evidence.py -q` → `14 passed in 0.02s`
+  - 구현이 먼저 있어서, 틀린 규칙 3개로 바꾼 복사본(scratchpad)에서 실패하는지 확인: 옛 B2-weak 차단 / `<` → `<=` / W7 없음 → 셋 다 `test_w7_shorter_than_clip`만 실패 (`1 failed, 13 passed`)
+- 한계: `eval/scenarios/E04.yaml` 19행 주석에 "B2-weak"가 남아 있다 (주석뿐이라 정답표에 영향 없음)
+- 커밋 메시지 제안: `test(evidence): 클립보다 짧은 후보 테스트를 차단에서 경고 W7로 변경`
+내가 확인한 것 (학생):
+결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
 

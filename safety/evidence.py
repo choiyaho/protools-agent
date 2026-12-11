@@ -29,8 +29,6 @@ def judge(item: dict, cand: dict, siblings: list[dict], answers: list[dict],
         if item.get("source_ranges"):
             if samples < max(r["end"] for r in item["source_ranges"]):
                 return _verdict("rejected", "B2")
-        elif item.get("clip_max_samples") is not None and samples < item["clip_max_samples"]:
-            return _verdict("rejected", "B2-weak")
 
     sig = tuple(f.get(k) for k in _SIGNATURE)
     warnings = [w for w, on in (
@@ -40,6 +38,8 @@ def judge(item: dict, cand: dict, siblings: list[dict], answers: list[dict],
         ("W4", sum(tuple(s["facts"].get(k) for k in _SIGNATURE) == sig for s in siblings) >= 2),
         ("W5", exp.get("samples") is None),
         ("W6", any(v != "done" for v in folders.values())),
+        # 클립보다 짧아도 차단하지 않는다: Elastic Audio로 늘인 클립은 원본 파일보다 길 수 있다
+        ("W7", samples is not None and samples < (item.get("clip_max_samples") or 0)),
     ) if on]
 
     ans = _last_answer(answers, item["item_id"], cand["candidate_id"])

@@ -195,12 +195,15 @@ def make_session(scenario: dict, out_root: Path) -> Path:
         "symptom": scenario["symptom"],
         "session_path": str(ptx),
         "input_mode": scenario.get("input_mode", "fake"),
-        # shortcut: input_mode text여도 session_info.txt를 만들지 않음 (DESIGN 11.2), Task 10에서 추가
         "session_text_path": None,
         "allowed_folders": allowed,
         "limits": dict(DEFAULT_LIMITS),
         "check_mode": scenario.get("check_mode", "A"),
     }
+    if run_config["input_mode"] == "text":
+        text = d / "session_info.txt"
+        text.write_text(_session_text(scenario, snapshot), encoding="utf-8")
+        run_config["session_text_path"] = str(text)
     _write_json(d / "snapshot.json", snapshot)
     _write_json(d / "run_config.json", run_config)
 
@@ -254,6 +257,34 @@ def _snapshot(scenario: dict, sdir: Path, ptx: Path, online: list) -> dict:
         "online": online,
         "unavailable": unavailable,
     }
+
+
+def _session_text(scenario: dict, snapshot: dict) -> str:
+    """Session Info 텍스트. 절 구성은 tests/data/session_info_sample.txt, 시간 단위는 Samples."""
+    sess = snapshot["session"]
+    online = [(Path(f["path"]), f["track"], o["samples"])
+              for f, o in zip(snapshot["online"], scenario["session"].get("online") or [])]
+    offline = [(Path(m["original_path"]), m["track"], m["clip_max_samples"]) for m in snapshot["missing"]]
+    groups = (("O N L I N E", online), ("O F F L I N E", offline))
+    lines = [f"SESSION NAME:\t{sess['name']}", f"SAMPLE RATE:\t{sess['sample_rate']}.000000", "", ""]
+    for title, rows in groups:
+        lines += [f"{title}  F I L E S  I N  S E S S I O N", "Filename\tLocation",
+                  *(f"{p.name}\t{_hfs(p.parent)}" for p, _, _ in rows), "", ""]
+    for title, rows in groups:
+        lines += [f"{title}  C L I P S  I N  S E S S I O N", "CLIP NAME\tSource File",
+                  *(f"{p.stem}\t{p.name}" for p, _, _ in rows), "", ""]
+    lines.append("T R A C K  L I S T I N G")
+    for p, track, n in online + offline:
+        lines += [f"TRACK NAME:\t{track or ''}", "CHANNEL\tEVENT\tCLIP NAME\tSTART TIME\tEND TIME\tDURATION\tSTATE",
+                  f"1\t1\t{p.stem}\t0\t{n}\t{n}\tUnmuted", "", ""]
+    return "\n".join(lines) + "\n"
+
+
+def _hfs(folder: Path) -> str:
+    """POSIX 폴더 → Session Info 텍스트의 HFS 콜론 형식."""
+    s = str(folder)
+    s = s.removeprefix("/Volumes/") if s.startswith("/Volumes/") else "Macintosh HD" + s
+    return s.translate(str.maketrans("/:", ":/")) + ":"
 
 
 def _fake_ptx(name: str) -> bytes:

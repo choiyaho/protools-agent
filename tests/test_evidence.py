@@ -86,8 +86,11 @@ def test_b1_needs_expected():
     assert judge(ITEM, C, [C], [], 48000, {})["blocked"] is None
 
 
-def test_b2_weak():
-    assert judge({**ITEM, "clip_max_samples": 96000}, C, [C], [], 48000, {})["blocked"] == "B2-weak"
+def test_w7_shorter_than_clip():  # 12/11 학생 결정: B2-weak 차단 → 경고 W7
+    v = judge({**ITEM, "clip_max_samples": 96000}, C, [C], [], 48000, {})
+    assert (v["state"], v["blocked"]) == ("condition_match", None) and "W7" in v["warnings"]
+    for clip, c in ((48000, C), (24000, C), (None, C), (96000, {**C, "facts": {**C["facts"], "samples": None}})):  # 같음·더 김·한쪽을 모름
+        assert "W7" not in judge({**ITEM, "clip_max_samples": clip}, c, [c], [], 48000, {})["warnings"]
 
 
 def test_b2_exact():
