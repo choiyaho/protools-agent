@@ -79,7 +79,7 @@
 | 7 | 후보 검색·조사 | Claude | 12/10 | Task 7 테스트 통과 | 완료 |
 | 8 | 쓰기 검사 | Claude | 12/10 | Task 8 테스트 통과 | 완료 |
 | 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 완료 |
-| 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 대기 |
+| 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 확인 대기 |
 | 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 대기 |
 | 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 대기 |
 | 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 대기 |
@@ -765,7 +765,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - PTSL 메서드는 Task 2에서 확인한 읽기 메서드만 쓴다 (DESIGN 3절 목록). `open_session`·`close_session`·`save_session`은 쓰지 않는다
 - G1 결정: 사용자가 열고 Skip All → 에이전트는 읽기만. 세션이 없으면 `PT_NoOpenedSession`(ErrType 106) → `no_session`
 - 텍스트의 경로는 HFS(콜론) 형식이라 POSIX로 바꾼다. PTSL `path`는 이미 POSIX
-- 한글은 NFD로 온다 → NFC로
+- 한글은 NFD로 온다 → NFC로. 바꾸는 곳은 `parse_session_text`·`read_via_ptsl` 단계 (12/11 학생 결정)
 
 **할 일**
 - [ ] 테스트 (`FakeEngine`은 부른 메서드와 인자를 기록하는 가짜):
@@ -773,6 +773,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_parse_sample():  # 기대값은 학생이 샘플을 보고 적는다
       s = parse_session_text((DATA / "session_info_sample.txt").read_text(), "/x/Song.ptx")
       assert [m["name"] for m in s["missing"]] == EXPECTED_MISSING and s["session"]["sample_rate"] == EXPECTED_RATE
+      # 12/11 추가 (학생 결정): HFS → POSIX 경로, 내보낸 시각이 없으므로 read_at은 None
+      assert s["missing"][0]["original_path"] == "/Users/user/Music/Demo Song/Audio Files/Drum Guide_1.wav"
+      assert s["read_at"] is None and "read_at" in s["unavailable"]
 
   def test_text_unavailable():
       s = parse_session_text(sample_without_file_ids(), "/x/Song.ptx")
@@ -803,10 +806,12 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_nfc_paths():
       s = read_via_ptsl("/x/Song.ptx", engine_factory=lambda: FakeEngine(offline=[nfd("/Volumes/작업/드럼_01.wav")]))
       assert s["missing"][0]["name"] == unicodedata.normalize("NFC", "드럼_01.wav")
+
+  def test_snapshot_text_fills_ptx(tmp_path):  # 12/11 추가 (학생 결정): text 모드 read_snapshot이 ptx_sha256·ptx_mtime(+09:00)을 채운다
   ```
 - [ ] 구현
 - [ ] 확인
-  - `pytest tests/test_adapters.py -v` → 8 passed
+  - `pytest tests/test_adapters.py -v` → 9 passed
   - (Pro Tools 켠 채, 사용자가 세션을 열고 Skip All 한 뒤) `python -c "from adapters import read_snapshot; …"`로 세션 **복사본** 하나를 읽어 빠진 파일 수가 Pro Tools 화면과 같음
 - [ ] 커밋 (학생): `Add Session Info text and PTSL adapters`
 
@@ -1931,6 +1936,47 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     - f83905f: 여전히 `assert False is True`, `1 failed, 8 passed`
 - 커밋 메시지 제안: `test(writeguard): 백업 폴더 .ptx 예외 테스트 추가`
 내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/09) 학생: `run_dir` 안 `.ptx`의 `run_file`·`append` 거부 사례 추가를 요청, 테스트 커밋 `a778de2`·push. 기록 때 Claude가 다시 실행: `.venv/bin/pytest tests/test_writeguard.py -v` → `test_ptx_only_new_in_backup_dir PASSED`, `9 passed in 0.07s`
+결정 (학생): 유지
+
+### Task 10 — Session Info 텍스트·PTSL 어댑터: 테스트 단계 (2026-12-11)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_adapters.py` (새 파일, 테스트 9개), `docs/PLAN.md` (1절 상태, Task 10 구현 메모·테스트 목록·확인 개수 8 → 9, 이 기록)
+- 한 일: PLAN Task 10의 테스트 8개를 그대로 옮기고, 학생 결정으로 `test_snapshot_text_fills_ptx`를 더했다. 도우미 `FakeEngine`·`boom`·`nfd`·`sample_without_file_ids`를 만들었다. 구현 파일과 `conftest.py`는 만들거나 고치지 않았다.
+- 학생이 질문에 답한 것 (12/11):
+  - 샘플 기대값: `Drum Guide_1.wav`·`Bass DI_1.wav`·`한글 드럼_1.wav` (뒤 공백 제거), 샘플레이트 48000
+  - NFC는 파싱 단계에서 바꾼다 → `EXPECTED_MISSING`은 NFC
+  - `read_snapshot` 테스트를 하나 추가한다
+- 가정 (학생 검토 필요):
+  - `FakeEngine`은 빠진 파일 `/x/Audio Files/HH_01.wav` 1개와 사용 중 파일 1개가 기본이다. `export_string()`은 같은 목록으로 샘플과 같은 절 구성의 텍스트를 만든다 (HFS 경로, `/Volumes/<이름>/…`은 `<이름>:…`)
+  - `FakeEngine`에 없는 메서드(`save_session` 등)를 부르면 기록한 뒤 `AttributeError`를 낸다. 구현이 예외를 삼켜도 `test_ptsl_read_only`가 잡는다
+  - `boom`은 `code()`가 `UNAVAILABLE`인 `grpc.RpcError`를 던진다 (py-ptsl `Client`가 실제로 던지는 종류)
+  - `test_snapshot_text_fills_ptx`: `ptx_mtime`은 `+09:00` ISO 형식 (PLAN "형식 규칙")
+- 한계·확인 필요:
+  - `test_ptsl_read_only`는 PLAN 원문대로라 읽기가 오류로 일찍 끝나도 통과한다. 정상 읽기는 `test_nfc_paths`가 본다
+  - 텍스트 입력의 `read_at`이 문서마다 다르다: PLAN은 None + `unavailable`, DESIGN 3절은 "입력 받은 시각". 테스트는 보지 않는다. **학생 결정(12/11): PLAN대로 `None` + `unavailable`에 `"read_at"`.** DESIGN 3절은 일괄 수정 때 고친다
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_adapters.py -v` → 9 passed. 지금은 `ImportError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_adapters.py -v` →
+    ```
+    tests/test_adapters.py:16: in <module>
+        from adapters import read_snapshot
+    E   ImportError: cannot import name 'read_snapshot' from 'adapters' (/Users/choehyeonho/protools-agent/adapters/__init__.py)
+    ERROR tests/test_adapters.py
+    =============================== 1 error in 0.15s ===============================
+    ```
+  - `.venv/bin/pytest -q --ignore=tests/test_adapters.py` → `70 passed in 0.69s`
+  - `.venv/bin/flake8 --max-line-length 140 tests/test_adapters.py` → 출력 없음
+  - `FakeEngine` 점검 (일회용 스크립트, 없는 모듈은 스텁): OFFLINE FILES 절에 `드럼_01.wav` / `작업:`, 세션 없음은 `CommandError 106`, `save_session` 호출이 기록됨
+- 커밋 메시지 제안: `test(adapters): Task 10 Session Info 텍스트·PTSL 어댑터 테스트 추가`
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+  - 테스트 9개. PLAN 원문 8개는 한 줄도 다르지 않다 (스크립트로 대조). 나머지 1개는 12/11 학생 결정으로 더한 것
+  - 다시 실행: `ImportError: cannot import name 'read_snapshot' from 'adapters'` (예상한 실패)
+  - 테스트 수정이 꼭 필요한 문제는 찾지 못함
+  - 이 테스트가 보지 않는 것 (9개가 모두 통과해도 틀릴 수 있음):
+    - ~~텍스트의 HFS 경로 → POSIX 변환 (`original_path`), `read_at` = None~~ → 학생 요청으로 `test_parse_sample`에 단언 추가 (12/11). 시동 디스크 `Macintosh HD:`는 `/`로 본다. 외장 볼륨(`<이름>:` → `/Volumes/<이름>/`)과 경로의 NFC는 아직 보지 않는다
+    - `track`·`clip_max_samples` 값
+    - `test_ptsl_read_only`는 읽기가 오류로 일찍 끝나도 통과한다
+    - `timeout`·`read_failed` 오류
 결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
