@@ -2097,6 +2097,31 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     - `test_drive_unknown_not_hold`는 `connect_drive`만 본다. `other`의 "모름"도 남기지 않는지는 보지 않는다
 결정 (학생): 유지
 
+### Task 11 — 도구 묶음·사람 질문: 구현 단계 (2026-12-11)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `tools/__init__.py` (비어 있던 파일), `tools/session.py`, `tools/human.py`, `eval/responder.py` (새 파일), `docs/PLAN.md` (이 기록). `tests/`·`eval/scenarios/`는 고치지 않았다
+- 한 일: `tool_specs`·`dispatch`(도구 9개), `read_session`·`run_check`, `ask_human`·`record_answer`, `BankResponder`를 만들었다. `dispatch`는 부를 때마다 모듈에서 함수를 찾는다 (순환 import와 함수 참조 문제를 함께 해결).
+- 가정 (학생 검토 필요):
+  - **`read_session`은 한 번만 읽는다.** 모델이 다시 불러도 처음 읽은 스냅샷으로 답한다. 다시 읽으면 항목 상태가 지워지고 F8-3의 기준 해시가 바뀐다
+  - **`confirm_candidate` 질문에 `listen`이 비어 있으면 거부한다** (질문 횟수에 안 셈). 들을 후보가 없으면 답이 "모름"뿐이라 항목이 바로 `hold`가 된다
+  - **모델에는 절대 경로를 보이지 않는다** (DESIGN 4.3 기본값). `run_check`의 findings는 `data` 안에 파일 이름만, 최대 20개 + `total`
+  - `read_session` 결과에 허용 폴더의 ID와 이름을 넣었다. 없으면 모델이 첫 검색에 쓸 `folder_id`를 모른다. 읽기 오류의 자세한 이유는 `data.detail`에 둔다
+  - `invalid_args`는 빠진 인자·타입 말고 모르는 인자와 정해진 값(`kind` 등) 밖도 잡는다. `B` 모드의 `run_check`는 `unknown_tool`
+  - 답의 후보 ID·verdict·basis가 틀리면 `invalid_answer`로 거부하고 질문(`state.pending`)은 남긴다
+- 한계·확인 필요:
+  - `verify_links`·`finish`는 정의만 있다. 함수는 Task 15에서 만들고, 그 전에 부르면 `tool_failed`
+  - **C2의 오탐 가능성 (Task 5 규칙, 학생 판단):** 세션 폴더에 `Song v2.ptx`처럼 다른 버전의 세션을 함께 저장해 두면, 정상 파일도 모두 "다른 프로젝트" 의심으로 나온다 → 12/11 학생 승인으로 가드 추가 (`tools/session.py`): 세션 폴더 안의 파일을 볼 때, 세션 폴더에 바로 있는 `.ptx`는 같은 세션의 다른 버전으로 보고 세지 않는다. 폴더 밖 파일의 판단은 그대로다. 서로 다른 곡을 한 폴더에 저장한 경우는 알아채지 못한다. 이 동작을 고정하는 테스트는 아직 없다
+  - ~~`propose_plan`(Task 9)의 결과에는 절대 경로가 남아 있다. 그대로면 Task 13에서 외부 LLM에 전달된다~~ → 12/11 학생 지시로 패치: `dispatch`가 모든 도구 결과(오류 포함)에서 허용 폴더는 `F1`, 세션 폴더는 `SESSION`, 홈은 `~`로 바꿔 모델에 준다. `state.plan`과 `plan-vN.json`은 원래 경로 그대로다. 일회용 스크립트로 7개 도구 호출과 예외 1개에서 남은 절대 경로 0개, 패치 뒤 `pytest -q` → 92 passed. 이 동작을 고정하는 테스트는 아직 없다. 파일·폴더·세션 이름, 그리고 이 세 곳 밖의 경로(예: 외장 드라이브에 열린 다른 세션의 `wrong_session` 안내)는 그대로 전달된다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_tools.py -v` → 13 passed, `.venv/bin/pytest -q` → 92 passed
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_tools.py -v` → 13개 모두 `PASSED`, `13 passed in 0.39s`
+  - `.venv/bin/pytest -q` → `92 passed in 0.65s`
+  - `.venv/bin/flake8 --max-line-length 120 tools eval` → 출력 없음 (`rc=0`)
+  - 테스트가 보지 않는 것 (일회용 스크립트, 모두 기대대로): responder 없을 때 `pause`·`pending`, `other`·`connect_drive`의 "모름", `memory` 근거, `run_check` C1–C4, 인자 오류 8가지, 시나리오 16개를 `dispatch`로 고정 순서대로 돌린 항목 상태가 정답표와 같음 (LLM 없이)
+- 커밋 메시지 제안: `feat(tools): Task 11 도구 묶음·세션 도구·사람 질문 추가`
+내가 확인한 것 (학생):
+결정 (학생):
+
 ## 9. 메모 — 영상·README 재료
 
 - 효과적이었던 방법 후보:
