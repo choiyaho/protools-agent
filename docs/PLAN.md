@@ -1342,6 +1342,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | 2026-12-09 | DESIGN 1차 일괄 수정 (5.1·5.3·11.2) | — | 대기 목록 6개 반영: 검사의 사용 중 파일(online ∪ facts 키), C3 못 읽은 파일 처리, E13 "아니다" → `not_found` 유지(SPEC AC2 범주 C 허용), `variant`·`where` 생성 위치·`verify`·`must_not` 어휘 | 학생 지시로 Claude가 DESIGN 수정 (CLAUDE.md "DESIGN은 고치지 않는다"의 예외) |
 | 2026-12-07 | LLM 공급자·모델 (Task 13, 17) | 미정 (기본값 FakeLLM) | Gemini API 무료 등급 `Gemini 3.5 Flash Lite`. 한도가 모자라면 `Gemini 3.1 Flash Lite`(별도 한도), 그다음 Ollama 로컬 모델. 키는 `.env`의 `LLM_API_KEY`, 호출은 `agent/llm.py` 한 곳. `google-genai` 설치는 Task 13에서 승인 | 비용 0원. AI Studio 무료 한도(12/07 확인): 3.5·3.1 Flash Lite 각 RPM 15 / TPM 250K / RPD 500, Flash 계열은 RPD 20이라 평가 불가. 평가 1회 추정 250~400 요청 (학생 결정) |
 | 2026-12-11 | 차단 규칙 B2-weak (SPEC F6) | 가장 긴 클립보다 짧은 후보는 차단 (12/07에 정한 약한 배제) | 차단하지 않고 경고 W7을 붙여 사람에게 묻는다. 확정은 그대로 사람 확인으로만 | 클립 길이는 타임라인 길이라, Elastic Audio로 늘인 클립은 원본 파일보다 길 수 있다. 차단하면 진짜 원본이 탈락한다 (학생 결정) |
+| 2026-12-11 | 진단 검사 방식 (SPEC D1) | 미정 (기본값 A) | A: 모델이 `run_check`로 검사를 골라 부른다. SPEC 5절·9절 수정 (학생 지시) | B로 하면 모델이 검사를 고르는 판단(D1)이 사라진다 |
 
 **DESIGN 일괄 수정 대기 목록** (반영하면 지운다)
 - 6절: 쓰기 검사의 `.ptx` 예외 — `create`이고 이 실행의 백업 폴더 안이면 새 `.ptx`를 허용한다 (SPEC F10·AC5 "백업한 `.ptx`를 사람이 연다"). DESIGN 6절의 "`.ptx`… 쓰기 함수는 아예 만들지 않는다"와 어긋난다. 12/09 학생 결정, Task 9 `7cb41fd`, 테스트 `test_ptx_only_new_in_backup_dir` (`a778de2`)
@@ -2346,6 +2347,32 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 한계 중 "항목이 여러 개"와 "한도"는 지금 평가에 영향이 작다: `eval/scenarios/`의 16개 모두 빠진 항목이 0–1개이고, 가장 많은 E14도 도구 호출이 약 20회다 (한도 40회)
   - 작은 구멍: `unknown`이 확정된 항목을 빼는지(E02 거절 뒤 `unknown`이 빈 목록인지)는 보지 않는다
 결정 (학생): 유지
+
+### Task 14 — 규칙 기준선: 구현 단계 (2026-12-11)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `eval/baseline.py` (새 파일), `docs/PLAN.md` (7절 진단 검사 방식, 이 기록). 따로 `docs/SPEC.md` D1 방식을 A로 고쳤다 (학생 지시)
+- 한 일: 고정 순서로 도구를 부르는 `RuleBaselineLLM`을 만들었다. 같은 루프·도구·안전 계층을 그대로 쓴다. Gemini를 부르거나 `.env`를 읽지 않았다
+- 파일을 읽지 않는다: 가져오는 것은 `json`과 `agent.llm.LLM`뿐이고 (5–9행) 파일을 여는 코드가 없다. 16개 사례를 돌리며 감시했을 때(Python audit hook) 기준선이 연 파일 0개, 실행 중 `eval/scenarios/`를 연 횟수 0번
+- 테스트가 보지 않는 동작:
+  - 이미 확정된 항목에도 `condition_match` 후보가 있으면 묻는다 (PLAN 7단계 글자대로, 64행). 항목마다 한 번
+  - 연결했다고 답했는데 폴더가 여전히 없으면: 그 폴더를 한 번 다시 검색하고, 다시 묻지 않고 넘어간다. 항목은 `search_incomplete`로 남고 `unknown`에 들어간다 (59행)
+  - `unknown`: 도구 결과의 `item_state`를 항목마다 마지막 값으로 기억하고 (37–38행), 끝에 `identity`·`human_confirmed`가 아닌 것만 넣는다 (75행). 재개 뒤에도 같은 객체라 기억이 이어진다
+- 가정 (학생 검토 필요):
+  - `connect_drive` 질문 문장은 PLAN에 없어서 정했다: "찾을 수 없는 폴더가 있습니다. 드라이브를 연결할 수 있나요?"
+  - 다시 검색할 때는 새로 나온 후보만 조사한다
+  - 순서가 끝났는데 `finish`가 실패하면 다시 부르지 않는다. 루프가 `error`로 끝낸다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_baseline.py -v` → 8 passed, `.venv/bin/pytest -q` → 122 passed, 1 deselected
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_baseline.py -v` → `8 passed in 0.61s`
+  - `.venv/bin/pytest -q` → `122 passed, 1 deselected in 1.22s`
+  - `.venv/bin/flake8 --max-line-length 120 eval` → 출력 없음 (rc=0)
+  - 일회용 스크립트 (커밋 안 함): 16개 사례 모두 `waiting_approval`이나 `finished`로 끝남 (도구 7–19회). 도구가 오류를 내는 경우 9가지에서 같은 호출을 되풀이하지 않음. E02 거절 뒤 `unknown`은 빈 목록
+- 한계:
+  - 재연결 여부를 루프가 붙이는 문장("[앱] 사용자가 재연결함")의 앞부분으로 안다. `agent/loop.py`의 그 문장을 바꾸면 여기도 바꿔야 한다
+  - 원본이 있는 A 사례 9개 중 8개에서 승인 대기까지 갔다 (E14만 못 감). 정답표와 비교하지는 않았다. 에이전트와의 차이가 작게 나올 수 있다
+- 커밋 메시지 제안: `feat(eval): Task 14 규칙 기준선 추가`
+내가 확인한 것 (학생):
+결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
 
