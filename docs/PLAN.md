@@ -84,7 +84,7 @@
 | 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 완료 |
 | 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 완료 |
 | 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 완료 |
-| 15 | 연결 확인·리포트 | Claude | 12/14 | Task 15 테스트 통과 | 대기 |
+| 15 | 연결 확인·리포트 | Claude | 12/14 | Task 15 테스트 통과 | 확인 대기 |
 | 16 | 화면 | Claude + 학생 | 12/14–15 | 데모 E02·E06·E17을 직접 완주 | 대기 |
 | 17 | 평가 | Claude + 학생 | 12/15–16 | AC1–AC4 표 + 실패 trace 경로 | 대기 |
 | 18 | 실제 세션 시연 (AC5) | **학생** | 12/17 | 흐름 1–7 녹화 | 대기 |
@@ -1128,19 +1128,33 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
 **파일**
 - 만들기: `tools/verify.py`, `tools/finish.py`, `agent/report.py`
-- 테스트: `tests/test_verify_report.py`
+- 고치기 (12/11 학생 결정, 각각 한두 줄):
+  - `safety/execute.py`: `state.execution`에 `"at"`(실행이 끝난 시각, ISO). `execution.json`의 `"at"`과 같은 값
+  - `agent/state.py`: `RunState`에 `links: dict | None = None` (`verify_links`의 마지막 결과)
+  - `adapters/sessiontext.py`: `snapshot()`의 online 항목에 `"file_id"` (모르면 None)
+- 테스트: `tests/test_verify_report.py`, `tests/test_adapters.py` (1개 추가)
 
 **인터페이스 (만듦)**
 - `verify_links(state, source: str) -> dict`
-  - `state.relink_snapshot`이 있으면 그것을, 없고 `source == "ptsl"`이면 `read_via_ptsl`로 다시 읽는다
-  - 항목별 `{"item_id", "result": "planned"|"other_file"|"still_missing"|"unverifiable", "reason"}` + `"pro_tools_id_condition": bool` (`state.kept_default`이고 planned)
-  - 같은 세션·최신 데이터 확인: 세션 경로(NFC)가 같고 `read_at`이 실행 시각보다 뒤. `read_at`이 없으면 모두 unverifiable ("내보낸 시각 모름")
+  - `state.relink_snapshot`이 있으면 그것을 쓴다. 없으면 config의 `input_mode`가 `"ptsl"`이고 `source`가 `"ptsl"`일 때만 `read_via_ptsl`로 다시 읽는다. 그 밖에는 모두 unverifiable. 가짜 세션과 평가에서는 실제 Pro Tools에 연결하지 않는다 (12/11 학생 결정)
+  - 반환: `{"items": [{"item_id", "result", "reason"}], "pro_tools_id_condition": bool}`. 같은 것을 `state.links`에 넣는다. 아직 실행하지 않았으면(`state.execution`이 None) `{"error": ...}`
+  - 처음에 빠져 있던 모든 항목을 보고한다. 복사하지 않은 항목도 넣고, 그 항목이 어딘가에 연결됐으면 `other_file` (12/11 학생 결정)
+  - 짝짓기: 처음 항목의 `expected.file_id`를 알고 새 스냅샷에도 같은 file_id가 있으면 그것으로 (online은 `file_id`, missing은 `expected.file_id`). 아니면 파일 이름(NFC, 대소문자 무시). 이름으로 찾은 것이 둘 이상이거나 없으면 unverifiable
+  - `from adapters.ptsl import read_via_ptsl`로 가져온다 (테스트가 `tools.verify.read_via_ptsl`을 바꿔 끼운다)
+  - 항목별 `{"item_id", "result": "planned"|"other_file"|"still_missing"|"unverifiable", "reason"}` + `"pro_tools_id_condition": bool` (`state.kept_default`가 True이고 planned가 하나 이상일 때만 True)
+  - 같은 세션·최신 데이터 확인: 세션 경로(NFC)가 같고 `read_at`이 `state.execution["at"]`과 같거나 뒤 (둘 다 초 아래는 버린다: `kst_iso`가 초까지만 적는다). `read_at`이 없으면 모두 unverifiable ("내보낸 시각 모름")
 - `finish(state, facts: list[str], suspects: list[str], unknown: list[str], out_of_scope: bool, summary: str) -> dict`
   - `state.report`, status `finished`
 - `render_report(state) -> str`
   - DESIGN 8.2절을 `runs/<id>/report.md`에 (`safe_write_run_file`, 멈출 때마다 다시 쓴다). 숫자는 `state.items`에서 계산
+  - "재연결 안내"라는 말은 복사된 파일이 하나 이상일 때만 나온다. 백업 실패면 나오지 않는다 (12/11 학생 결정)
 - `final_status(state) -> str`
-  - SPEC F11: `done`·`hold`·`search_incomplete`·`out_of_scope`·`limit`·`connect_failed`·`backup_failed`·`partially_failed`·`waiting_human`·`waiting_approval`·`waiting_relink`
+  - SPEC F11에 `rejected`·`invalidated`·`not_found`·`error`를 더한다 (12/11 학생 결정, SPEC은 이 세션에서 고치지 않음). 위에서부터 먼저 맞는 것:
+    1. `plan.status`가 `backup_failed`·`invalidated` → 그 값
+    2. `state.status`가 `limit`·`error`·`waiting_human`·`waiting_relink` → 그 값
+    3. `state.status`가 `waiting_approval` → `plan.status`가 `partially_failed`·`rejected`면 그 값, 아니면 `waiting_approval`
+    4. `state.status`가 `finished` → `report`의 `out_of_scope`가 True면 `out_of_scope` / `snapshot`이 None이면 `connect_failed` / `plan.status`가 `partially_failed`·`rejected`면 그 값 / 항목 중 `search_incomplete`가 있으면 `search_incomplete` / `hold`·`needs_human`·`unsearched`가 있으면 `hold` / `not_found`가 있으면 `not_found` / 나머지 `done`
+    5. 그 밖에는 `state.status` 그대로
 
 **할 일**
 - [ ] 테스트 (`relinked(st, …)`는 계획 항목을 지정한 결과로 바꾼 새 스냅샷을 `state.relink_snapshot`에 넣는 도우미):
@@ -1185,9 +1199,23 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
   def test_final_status_backup_failed(backup_failed_state):
       assert final_status(backup_failed_state) == "backup_failed"
+
+  # 12/11 추가 (학생 결정)
+  def test_same_second(executed):  # read_at이 실행 시각과 같은 초면 planned. execution["at"] == execution.json의 "at"
+  def test_unplanned_item(executed_one_of_two):  # 복사하지 않은 항목: 여전히 빠짐 → still_missing, 연결됨 → other_file
+  def test_file_id_pairing(executed):  # 이름이 같은 파일이 둘이어도 file_id로 짝짓는다
+  def test_no_real_ptsl(executed, monkeypatch):  # fake면 read_via_ptsl을 부르지 않음. ptsl이면 한 번, 오류면 unverifiable
+  def test_verify_before_execution(state_of):  # 실행 전 → error, 예외 없음
+  def test_relink_guide(executed, backup_failed_state):  # "재연결 안내"는 복사했을 때만
+  def test_final_status_table(state_of):  # 위 순서표와 겹치는 경우 29줄
+  def test_report_any_state(scn, tmp_path):  # 세션을 읽기 전에 멈춰도 report.md가 생긴다
+  def test_links_in_report(executed):  # 항목별 확인 결과, "Pro Tools ID 조건으로 연결됨"
+
+  # tests/test_adapters.py
+  def test_online_file_id():  # PTSL이면 online에 file_id, 텍스트면 None
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_verify_report.py -v` → 10 passed
+- [ ] 확인: `pytest tests/test_verify_report.py -v` → 19 passed / `pytest -q` → 142 passed, 1 deselected
 - [ ] 프롬프트 시험: E06·E10을 1번씩 → trace의 `reason`을 읽고 `agent/prompt.py`를 고친다. 고친 이유는 8절에 (12/11 학생 결정: Task 13에서 옮김)
 - [ ] 도구 호출 한도 확정: 위 시험과 Task 13 E02 시험의 실제 도구 호출 횟수(trace의 `tool_call` 줄 수)를 재고, 재연결 뒤 `verify_links`·`finish`에 쓸 여유를 더해 학생이 F1의 40회를 확정한다 (12/11 학생 지시)
 - [ ] D1–D6마다 trace 한 줄씩 9절 메모에 모은다 (Agent 기준의 증거, 영상 재료. 12/11 학생 결정: Task 13에서 옮김)
@@ -2373,6 +2401,36 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 커밋 메시지 제안: `feat(eval): Task 14 규칙 기준선 추가`
 내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/11) 학생: 진단 검사 방식 A를 SPEC에 적도록 지시, 커밋 `5883608`(테스트 `58c95e9` 뒤)·push. 기록 때 Claude가 다시 실행: `test_baseline.py` 8 passed, 전체 122 passed, 1 deselected
 결정 (학생): 유지
+
+### Task 15 — 연결 확인·리포트: 테스트 단계 (2026-12-11)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_verify_report.py` (새 파일, 테스트 19개), `tests/test_adapters.py` (1개 추가), `docs/PLAN.md` (1절 상태, Task 15 파일 목록·인터페이스·학생 결정·테스트 목록·확인 개수 10 → 19, 이 기록)
+- 한 일: PLAN의 테스트 10개를 그대로 옮기고 학생이 정한 10개를 더했다. 실제 Pro Tools에 연결하지 못하게 모든 테스트에서 `read_via_ptsl`을 막아 두었다. 구현 코드는 만들거나 고치지 않았고, Gemini를 부르거나 `.env`를 읽지 않았다.
+- 가정 (학생 검토 필요):
+  - `final_status`와 `render_report`는 `agent/report.py`에, `finish`는 `tools/finish.py`에 둔다. `render_report`가 돌려주는 글은 `report.md`의 내용과 같다
+  - `state.report`의 키는 `finish`의 인자 이름과 같다 (`out_of_scope` 등)
+  - 리포트의 확인 결과는 `planned`·`other_file`이나 SPEC F9의 말("계획대로 연결"·"다른 파일에 연결") 중 아무것이나 있으면 통과
+  - `executed`의 세션 이름을 "한글곡"으로 했다. 모두 ASCII면 NFD와 NFC가 같아 `test_nfd_dest`가 늘 통과한다
+- 학생이 질문에 답한 것 (12/11): 순서표 4)에서 `out_of_scope`를 `connect_failed`보다 먼저 본다. 처음 순서로는 E11(지원 범위 밖)에서 모델이 세션을 읽지 않고 바로 끝내면 `connect_failed`가 된다. 순서표와 `test_final_status_table`의 한 줄을 고쳤다
+- 구현 세션이 조심할 것: 생성기의 online 항목에는 `file_id` 키가 없다 (`.get`으로 읽는다). `test_baseline.py`·`test_loop.py`는 Task 15 뒤 진짜 `finish`·`render_report`를 쓰게 되므로 전체 테스트를 꼭 돌린다
+- 한계: 텍스트 입력은 `read_at`이 늘 None이라 연결 확인이 모두 unverifiable이 된다 (PLAN 결정대로). 재연결 뒤 읽기가 오류인 스냅샷을 `resume`에 넣는 경우, 리포트의 항목 표·머리 내용은 보지 않는다
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_verify_report.py -v` → 19 passed, `.venv/bin/pytest -q` → 142 passed, 1 deselected. 지금은 `ImportError`로 실패해야 정상
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_verify_report.py -v` →
+    ```
+    E   ModuleNotFoundError: No module named 'agent.report'
+    ERROR tests/test_verify_report.py
+    =============================== 1 error in 0.30s ===============================
+    ```
+  - `.venv/bin/pytest -q --ignore=tests/test_verify_report.py` →
+    ```
+    FAILED tests/test_adapters.py::test_online_file_id - KeyError: 'file_id'
+    1 failed, 122 passed, 1 deselected in 1.39s
+    ```
+  - 도우미 점검 (일회용 스텁, scratchpad): `19 failed`. 18개는 스텁의 `NotImplementedError`, `test_same_second`는 아직 없는 `execution["at"]`의 `KeyError`
+- 커밋 메시지 제안: `test(tools): Task 15 연결 확인·리포트 테스트 추가`
+내가 확인한 것 (학생):
+결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
 

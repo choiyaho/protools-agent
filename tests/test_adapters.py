@@ -219,3 +219,10 @@ def test_snapshot_text_fills_ptx(tmp_path):  # 12/11 학생 결정으로 추가:
     assert s["session"]["ptx_sha256"] == hashlib.sha256(b"fake ptx").hexdigest()
     assert mtime.utcoffset() == timedelta(hours=9)
     assert mtime.timestamp() == pytest.approx(ptx.stat().st_mtime, abs=1)
+
+
+def test_online_file_id():  # 12/11 추가 (Task 15): 연결 확인이 재연결된 파일을 file_id로 짝짓는다
+    s = read_via_ptsl("/x/Song.ptx", engine_factory=FakeEngine)
+    assert [f["file_id"] for f in s["online"]] == ["id-BASS_01.wav"]
+    t = parse_session_text(_session_text("Song", 48000, ["/x/Audio Files/BASS_01.wav"], []), "/x/Song.ptx")
+    assert [f["file_id"] for f in t["online"]] == [None]
