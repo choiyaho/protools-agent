@@ -24,6 +24,7 @@ class RunState:
     report: dict | None = None
     counters: dict = field(default_factory=lambda: {"tool_calls": 0, "questions": 0})
     deadline: float = 0.0
+    paused_at: float = 0.0  # 사람을 기다리기 시작한 시각 (0이면 기다리지 않음)
     status: str = "running"
     pending: dict | None = None
     messages: list[dict] = field(default_factory=list)

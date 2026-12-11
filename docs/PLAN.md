@@ -81,7 +81,7 @@
 | 9 | 계획·승인·실행·되돌리기 | Claude | 12/11 | Task 9 테스트 통과 | 완료 |
 | 10 | Session Info 텍스트·PTSL 어댑터 | Claude | 12/11 | Task 10 테스트 통과 | 완료 |
 | 11 | 도구 묶음·사람 질문 | Claude | 12/12 | Task 11 테스트 통과 | 완료 |
-| 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 확인 대기 |
+| 12 | 루프·trace·한도 | Claude | 12/12 | FakeLLM으로 E02가 승인 대기까지 | 완료 |
 | 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 대기 |
 | 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 대기 |
 | 15 | 연결 확인·리포트 | Claude | 12/14 | Task 15 테스트 통과 | 대기 |
@@ -115,7 +115,7 @@
 | ~~LLM 공급자·모델 (키 발급 포함)~~ | 12/09 | **종결 (12/07):** Gemini 3.5 Flash Lite 무료 등급 (예비 3.1 Flash Lite → Ollama). Task 12까지는 FakeLLM | 13, 17 |
 | ~~고장 난 실제 세션 복사본이 있는지~~ | 12/08 | **종결 (12/07):** 스파이크 복제본 `test 1207`에서 Pro Tools로 직접 재현 | 18 |
 | 진단 검사 방식 A/B (SPEC D1) | 12/12 | A (둘 다 구현, 설정만 다름) | 17 |
-| 실행 한도 (SPEC F1) | 12/14 | 40회 / 5회 / 600초 | 17 |
+| 실행 한도 (SPEC F1) | 12/14 (도구 호출 횟수는 Task 13에서 실제 횟수를 보고 확정) | 40회 / 5회 / 600초 | 17 |
 | 수용 기준 통과 조건 (SPEC 6절) | 12/14, **평가 전에 커밋** | SPEC 6절 제안값 | 17 |
 
 정하면 SPEC의 해당 칸을 학생이 고치고, 7절 "바뀐 결정"에 날짜와 이유를 적는다.
@@ -919,6 +919,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
 **파일**
 - 만들기: `agent/llm.py` (`LLM`, `FakeLLM`), `agent/trace.py`, `agent/prompt.py`, `agent/loop.py`
+- 고치기: `agent/state.py` (`RunState.paused_at` 한 줄, 12/11 학생 승인)
 - 테스트: `tests/test_loop.py`
 
 **인터페이스 (씀)**
@@ -1021,6 +1022,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
 **할 일**
 - [ ] 학생: 키를 `.env`에 넣는다 (Claude는 값을 읽지 않는다)
+- [ ] 학생: LLM 호출 하나의 제한 시간(초)을 정한다 → `RealLLM`에 넣는다. 루프는 호출 사이에서만 시간을 재서, 응답이 없는 호출은 `limits.seconds`로 끊지 못한다 (12/11 학생 지시, Task 12에서 발견)
 - [ ] 테스트:
   ```python
   def test_convert_tools():
@@ -1039,6 +1041,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - [ ] 구현
 - [ ] 확인: `pytest tests/test_llm_real.py -v` → 2 passed / `pytest -m live -k live_e02` → 1 passed
 - [ ] 프롬프트 시험: E02·E06·E10을 1번씩 → trace의 `reason`을 읽고 `agent/prompt.py`를 고친다. 고친 이유는 8절에
+- [ ] 도구 호출 한도 확정: 위 시험의 실제 도구 호출 횟수(trace의 `tool_call` 줄 수)를 재고, 재연결 뒤 `verify_links`·`finish`에 쓸 여유를 더해 학생이 F1의 40회를 확정한다 (12/11 학생 지시)
 - [ ] D1–D6마다 trace 한 줄씩 9절 메모에 모은다 (Agent 기준의 증거, 영상 재료)
 - [ ] 비용 추정: 1회 토큰 수 × 17사례 × 3회 × 2(재실행 여유) → 학생이 확인한 뒤 Task 17
 - [ ] 커밋 (학생): `Connect real LLM and tune system prompt`
@@ -2167,6 +2170,33 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - **보완한 것 1개 (학생 지시로 단언 추가, 12/11):** `test_trace_reasons`는 trace에 `tool_call` 줄이 하나도 없어도 통과한다 (빈 목록의 `all`). `tool_call` 줄이 있어야 한다고 보는 테스트가 11개 중 하나도 없다. 이 줄의 `reason`이 Agent 기준의 증거(D1–D6)다. 단언 한 줄(`count(ran_e02, "tool_call") == len(E02_SCRIPT)`)을 더해 막았다
   - 작은 구멍: `test_no_tool_twice`는 "연속 2번"과 "모두 합해 2번"을 구별하지 않는다
 결정 (학생): 유지
+
+### Task 12 — 루프·trace·한도: 구현 단계 (2026-12-11)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `agent/llm.py`·`agent/trace.py`·`agent/prompt.py`·`agent/loop.py` (새 파일), `agent/state.py` (`paused_at` 한 줄, 학생 승인), `docs/PLAN.md` (파일 목록, 이 기록)
+- 한 일:
+  - 모델에 묻기 → 도구 실행 → 결과 붙이기를 멈출 때까지 되풀이하는 루프, 한도 검사, 재개(`resume`), trace 기록을 만들었다
+  - 시스템 프롬프트는 DESIGN 10절 초안 그대로다 (Task 13에서 고친다)
+- 가정 (학생 검토 필요):
+  - 기다리던 것과 맞지 않는 `resume`은 무시한다 (예: 승인 대기 중에 온 답, 끝난 실행). 잘못된 답(`invalid_answer`)이면 계속 질문 대기다
+  - 질문에서 멈출 때 `ask_human`의 결과는 임시로 `{"pause": …}`를 붙이고, 답이 오면 그 내용을 답으로 바꾼다 (호출 하나에 결과 하나)
+  - trace를 쓰지 못하면 실행을 `error`로 멈춘다 (CLAUDE.md 규칙 9). trace에 `LLM_API_KEY` 값이 섞이면 `***`로 가린다
+  - 계획 결과를 모델에 알릴 때 이유는 앞부분(`ptx_changed`, `backup_failed` 등)만 준다. 뒤에 절대 경로가 있을 수 있다
+  - 모르는 도구·잘못된 인자도 도구 호출 1회로 센다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_loop.py -v` → 11 passed, `.venv/bin/pytest -q` → 105 passed
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_loop.py -v` → `11 passed in 0.41s`
+  - `.venv/bin/pytest -q` → `105 passed in 0.84s`
+  - `.venv/bin/flake8 --max-line-length 120 agent` → 출력 없음 (rc=0)
+  - 일회용 스크립트 (커밋 안 함): 승인 → 실행 → 재연결 재개, 거절, `.ptx` 변경, 백업 실패(E17), 잘못된 답, 한 응답 중간의 한도, 연속이 아닌 도구 없는 응답, 키가 섞인 예외, trace 쓰기 실패 → 모두 기대대로. 실행 뒤 모델 메시지에 절대 경로 0개
+- 한계:
+  - LLM 호출 하나가 응답 없이 오래 걸리면 시간 한도가 끊지 못한다 (호출 사이에서만 잰다). Task 13에서 호출 타임아웃을 정해야 한다
+  - 키 가리기는 변수 이름 `LLM_API_KEY`에 묶여 있다. Task 13에서 이름을 바꾸면 `agent/trace.py`도 바꾼다
+  - 도구 호출 한도를 거의 다 쓰고 재연결을 기다리면, 돌아와서 `verify_links`를 부르지 못하고 `limit`로 끝난다
+  - `finish`·`verify_links`는 Task 15에서 만든다. 그 전에 부르면 `tool_failed`가 결과로 간다
+- 커밋 메시지 제안: `feat(agent): Task 12 루프·trace·한도·FakeLLM 추가`
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/11) 학생: `agent/state.py`에 `paused_at` 한 줄 추가 승인, 단계 보고의 남은 위험 2개 검토. 기록 때 Claude가 다시 실행: `test_loop.py` 11 passed, 전체 105 passed. 구현은 아직 커밋 전
+결정 (학생): 유지. LLM 호출 제한 시간과 도구 호출 한도는 Task 13에서 정한다
 
 ## 9. 메모 — 영상·README 재료
 
