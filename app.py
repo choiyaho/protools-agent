@@ -17,7 +17,7 @@ from adapters.fake import relinked_snapshot
 from adapters.ptsl import read_via_ptsl
 from agent.llm import RealLLM
 from agent.loop import resume, start_run, step_until_pause
-from agent.report import _STATUS, _checks_off, final_status, render_report
+from agent.report import _LINK, _STATUS, _checks_off, final_status, render_report
 from safety.execute import approve, execute_plan, undo_copies
 from safety.writeguard import backup_dir, recovery_dir, run_dir
 
@@ -27,6 +27,40 @@ BASIS = {"listen": "미리듣기로 테이크 확인", "memory": "녹음 날짜�
 WARNINGS = {"W1": "다른 프로젝트 폴더", "W2": "세션 설정과 포맷이 다름", "W3": "이름이 조금 다름",
             "W4": "같은 조건의 후보가 여럿", "W5": "원래 길이·포맷을 모름", "W6": "검색을 다 하지 못함",
             "W7": "가장 긴 클립보다 짧음"}
+CHECKS = {"C1": "빠진 파일", "C2": "외부·다른 프로젝트 참조", "C3": "포맷 차이", "C4": "세션 밖 파일"}  # SPEC 4절
+FOUND = {"fact": "사실", "suspect": "의심", "none": "이상 없음", "unavailable": "검사하지 못함"}
+VERDICTS = {"condition_match": "조건이 맞음", "identity": "파일 ID 일치", "human_confirmed": "사람이 확인함",
+            "B1": "길이나 포맷이 다름", "B2": "클립보다 짧음", "human": "사람이 아니라고 답함"}
+STEPS = {"read_session": "세션 읽기", "list_candidates": "후보 목록 보기", "ask_human": "사용자에게 질문",
+         "propose_plan": "복사 계획 만들기", "verify_links": "연결 확인", "finish": "마무리"}
+GATES = {"approve": "승인", "execute": "복사", "reject": "거절", "undo": "되돌리기"}
+REASONS = {"source_changed": "승인한 뒤 원본이 바뀜", "ptx_changed": "승인한 뒤 세션 파일이 바뀜"}
+ENDED = ("finished", "limit", "error")
+COLORS = {"done": "green", **dict.fromkeys(("hold", "search_incomplete", "not_found", "out_of_scope", "limit",
+                                           "link_unconfirmed"), "yellow"),
+          **dict.fromkeys(("connect_failed", "backup_failed", "partially_failed", "invalidated", "error"), "red")}
+ENDINGS = {  # 무슨 일이 있었고 다음에 무엇을 할지. done은 ending()이 만든다
+    "hold": "원래 녹음을 확정하지 못한 파일이 있습니다. 확정하지 못한 파일은 복사하지 않았습니다.",
+    "search_incomplete": "검색하지 못한 폴더가 있어 결론을 내리지 않았습니다. 드라이브 연결과 폴더 권한을 확인하고 다시 실행하세요.",
+    "not_found": "허용한 폴더에서 원래 녹음을 찾지 못했습니다. 다른 폴더를 허용해 다시 실행하세요.",
+    "out_of_scope": "이 앱이 다루는 누락 미디어 문제가 아닙니다. 에이전트의 설명은 리포트에 있습니다.",
+    "limit": "한도에 닿아 멈췄습니다. 한도를 늘려 다시 실행할 수 있습니다.",
+    "connect_failed": "세션을 읽지 못했습니다. Pro Tools에 이 세션이 열려 있는지 확인하거나 Session Info 텍스트로 시작하세요.",
+    "backup_failed": "세션 파일을 백업하지 못해 아무것도 복사하지 않았습니다. 세션 폴더에 쓸 수 있는지 확인하세요.",
+    "partially_failed": "복사하지 못한 파일이 있습니다. 파일마다 이유를 확인하세요.",
+    "rejected": "계획을 거절했습니다. 이 계획의 파일은 복사하지 않았습니다.",
+    "invalidated": "승인한 뒤 세션 파일이 바뀌어 아무것도 복사하지 않았습니다. 세션을 저장했다면 다시 실행하세요.",
+    "link_unconfirmed": "복사는 했지만 계획대로 연결됐는지 확인하지 못했습니다. 리포트의 연결 확인 결과를 보세요.",
+    "error": "오류로 멈췄습니다. 이유는 진행 기록의 마지막에 있습니다."}
+# config.toml로 정할 수 없는 것만: 밝은 주 버튼과 고른 라디오 안의 색(Streamlit은 흰색으로 고정), 한글을 낱말 중간에서 끊지 않기,
+# 리포트의 넓은 표가 옆 칸을 덮지 않기
+STYLE = """<style>
+[data-testid=stBaseButton-primary]:not(:disabled) { color: #1b1d1f }
+[data-testid=stRadioOption][data-selected] > div > div > div { background: #1b1d1f }
+[data-testid=stMain] :is(h1, h2, h3, h4, p, li, th, td, span) { word-break: keep-all; overflow-wrap: break-word }
+[data-testid=stMarkdownContainer] table { display: block; overflow-x: auto }
+[data-testid=stMarkdownContainer] td:last-child { overflow-wrap: anywhere; min-width: 10em }
+</style>"""
 ss = st.session_state
 
 
@@ -51,8 +85,7 @@ def fresh(tag: tuple, **values) -> None:
 # ---------------------------------------------------------------- 1. 시작
 
 def start_screen() -> None:
-    st.title("Pro Tools 누락 미디어 진단·복구 준비")
-    st.info("증상과 답의 메모, 파일·폴더·트랙 이름이 Google Gemini로 전송된다. 오디오 파일은 보내지 않는다.")
+    st.title("Pro Tools 누락 미디어 진단·복구 준비", anchor=False)
     demos = {p.parent.name: p for p in sorted(Path("demo/out").glob("*/run_config.json"))}
     demo = st.selectbox("데모 사례", [MANUAL, *demos], key="demo")
     errors, config = [], {}
@@ -62,24 +95,25 @@ def start_screen() -> None:
         try:
             config = json.loads(demos[demo].read_text(encoding="utf-8"))
             st.text(f"증상: {config['symptom']}")
+            st.caption("세션과 검색할 폴더")
             plain("\n".join([config["session_path"], *(f"{f['id']}  {f['path']}" for f in config["allowed_folders"])]))
         except (OSError, ValueError, KeyError, TypeError) as e:
-            errors = [f"데모 설정을 읽지 못함: {type(e).__name__}: {e}"]
-    cols = st.columns(3)
+            errors = [f"데모 설정을 읽지 못했습니다: {type(e).__name__}: {e}"]
+    cols = st.expander("한도 바꾸기").columns(3)
     config["limits"] = {
         "tool_calls": cols[0].number_input("도구 호출 한도", 1, value=40, key="limit_tool_calls"),
         "questions": cols[1].number_input("질문 한도", 0, value=5, key="limit_questions"),
         "seconds": cols[2].number_input("시간 한도(초)", 1, value=600, key="limit_seconds")}
+    st.text("시작하면 증상과 답의 메모, 파일·폴더·트랙 이름이 Google Gemini로 전송됩니다. 오디오 파일은 보내지 않습니다.")
     if not st.button("시작", key="start", type="primary"):
         return
     if not errors:
         try:
             llm = RealLLM.from_env()
         except Exception as e:  # noqa: BLE001 — 키가 없거나 SDK 오류: 이유를 보여 주고 시작하지 않는다
-            errors = [f"LLM을 준비하지 못함: {e}"]
+            errors = [f"LLM을 준비하지 못했습니다: {e}"]
     if errors:
-        for e in errors:
-            st.error(md(e))
+        st.error("\n".join(f"- {md(e)}" for e in errors))
         return
     ss["llm"], ss["run"] = llm, start_run(config, Path("runs"))
     for k in ("notice", "relink_error", "undone"):
@@ -94,28 +128,30 @@ def manual_inputs() -> tuple[dict, list[str]]:
         "ptsl": "Pro Tools에서 읽기 (PTSL)", "text": "Session Info 텍스트"}.get)
     text_path = None
     if mode == "ptsl":
-        st.info("먼저 Pro Tools에서 세션을 연다. Missing Files 창에서 Skip All을 고른 뒤 시작한다 "
-                "(기본 선택인 Automatically Find & Relink를 누르지 않는다).")
+        st.warning("먼저 Pro Tools에서 세션을 열고, Missing Files 창에서 Skip All을 고르세요. "
+                   "기본 선택인 Automatically Find & Relink는 누르지 마세요.")
     else:
-        st.info("Session Info는 UTF-8 형식, 시간 단위 Samples로 내보낸다. TextEdit 형식은 한글 파일 이름이 깨진다.")
+        st.text("Session Info는 UTF-8 형식, 시간 단위 Samples로 내보내세요. TextEdit 형식은 한글 파일 이름이 깨집니다.")
         text_path = st.text_input("Session Info 텍스트 경로", key="session_text_path").strip()
     lines = st.text_area("검색을 허용할 폴더 (한 줄에 하나)", key="folders").splitlines()
     folders = [full(x) for x in lines if x.strip()]
     for f in folders:
         if not Path(f).is_dir():
-            st.warning(f"지금 없는 폴더: {md(f)} (나중에 연결할 드라이브면 그대로 둔다)")
+            st.warning(f"지금 없는 폴더: {md(f)} (나중에 연결할 드라이브면 그대로 두세요)")
 
     errors = []
     if not symptom.strip():
-        errors.append("증상이 비어 있다")
+        errors.append("증상을 적어 주세요")
     if Path(session).suffix.lower() != ".ptx":
-        errors.append("세션 경로가 .ptx 파일이 아니다")
-    if not session or not Path(full(session)).is_file():
-        errors.append(f"세션 파일이 없다: {session}")
+        errors.append("세션 파일 경로에는 .ptx 파일을 넣어 주세요")
+    elif not Path(full(session)).is_file():
+        errors.append(f"세션 파일이 없습니다: {session}")
     if not folders:
-        errors.append("검색을 허용할 폴더가 비어 있다")
-    if mode == "text" and not (text_path and Path(full(text_path)).is_file()):
-        errors.append(f"Session Info 텍스트 파일이 없다: {text_path}")
+        errors.append("검색을 허용할 폴더를 한 곳 이상 적어 주세요")
+    if mode == "text" and not text_path:
+        errors.append("Session Info 텍스트 경로를 넣어 주세요")
+    elif mode == "text" and not Path(full(text_path)).is_file():
+        errors.append(f"Session Info 텍스트 파일이 없습니다: {text_path}")
     return {"symptom": symptom, "session_path": full(session), "input_mode": mode,
             "session_text_path": full(text_path) if text_path else None,
             "allowed_folders": [{"id": f"F{n}", "path": f} for n, f in enumerate(folders, 1)],
@@ -129,25 +165,106 @@ def full(path: str) -> str:
 # ---------------------------------------------------------------- 2. 진행 기록
 
 def progress(state) -> None:
-    rows = []
+    st.subheader("에이전트가 한 일", anchor=False)
+    if state.snapshot:
+        st.caption("꺼진 검사: " + (md(", ".join(_checks_off(state.snapshot))) or "없음"))
     try:
         lines = (run_dir(state.wctx) / "trace.jsonl").read_text(encoding="utf-8").splitlines()
     except OSError as e:
-        lines = []
-        st.error(md(f"실행 기록을 읽지 못함: {e}"))
+        st.error(md(f"실행 기록을 읽지 못했습니다: {e}"))
+        return
+    rows, call = [], {}
     for d in map(json.loads, lines):
         if d["kind"] == "tool_call":
-            rows.append({"행동": d["tool"], "이유": d["reason"], "내용": json.dumps(d["args"], ensure_ascii=False),
-                         "오류": ""})
-        elif d["kind"] == "tool_result" and rows:
-            rows[-1]["오류"] = str(d["result"].get("error") or "")
+            call = d
+            rows.append([f"**{md(step_name(d['tool'], d['args']))}** :gray[{md(d['tool'])}]", md(d["reason"] or "")])
+        elif d["kind"] == "tool_result":
+            rows[-1].append(told(tool_outcome, call, d["result"]))
         elif d["kind"] in ("human", "gate", "limit", "error"):
-            rest = {k: v for k, v in d.items() if k not in ("t", "run_id", "step", "kind")}
-            rows.append({"행동": f"[{d['kind']}]", "이유": "", "내용": json.dumps(rest, ensure_ascii=False), "오류": ""})
-    with st.expander(f"진행 기록 ({len(rows)}줄)", expanded=True):
-        if state.snapshot:
-            st.caption("꺼진 검사: " + (md(", ".join(_checks_off(state.snapshot))) or "없음"))
-        st.table([{k: md(v) for k, v in r.items()} for r in rows])  # 긴 이유도 잘리지 않고 줄이 바뀐다
+            rows.append([told(app_event, d, call)])
+    st.markdown("\n".join(f"{n}. " + "  \n".join(filter(None, r)) for n, r in enumerate(rows, 1)))
+
+
+def told(sentence, *args) -> str:
+    """기록 한 줄을 문장으로 바꾼다. 모르는 모양이면 숨기지 않고 기록 그대로 보인다."""
+    try:
+        return sentence(*args)
+    except (KeyError, TypeError, AttributeError):
+        return md(json.dumps(args, ensure_ascii=False))
+
+
+def step_name(tool: str, args: dict) -> str:
+    if tool == "run_check":
+        return f"{args.get('check')} {CHECKS.get(args.get('check'), '')} 검사"
+    if tool == "search_candidates":
+        return f"{args.get('folder_id')} 폴더 검색"
+    if tool == "inspect_candidate":
+        return f"후보 {args.get('candidate_id')} 조사"
+    return STEPS.get(tool, tool)
+
+
+def tool_outcome(call: dict, r: dict) -> str:
+    tool, args = call["tool"], call["args"]
+    if "error" in r:
+        return f":red[오류: {md(r['error'])} {md(r.get('detail') or '')}]"
+    if tool == "read_session":
+        text = f"빠진 파일 {r['missing_count']}개, 연결된 파일 {r['online_count']}개"
+    elif tool == "run_check":
+        text = FOUND[r["result"]] + (f" {r['total']}건" if r["total"] else "")
+        text += f" ({r['unavailable_reason']})" if r["unavailable_reason"] else ""
+    elif tool == "search_candidates":
+        if r["access_error"]:
+            why = "폴더를 찾을 수 없음" if r["access_error"] == "missing" else "읽을 권한이 없는 곳이 있음"
+            return f":yellow[{why}], 지금까지 후보 {r['total']}개"
+        stopped = r["folders"][args["folder_id"]] == "stopped_by_limit"
+        text = f"지금까지 후보 {r['total']}개" + (", 시간 한도로 검색을 멈춤" if stopped else "")
+    elif tool == "list_candidates":
+        text = f"후보 {r['total']}개 중 {len(r['data']['candidates'])}개를 봄"
+    elif tool == "inspect_candidate":
+        v = r["verdict"]
+        text = f"{r['data']['folder_id']}/{r['data']['path']}: {VERDICTS[v['blocked'] or v['state']]}"
+        text += f" (주의: {', '.join(WARNINGS.get(w, w) for w in v['warnings'])})" if v["warnings"] else ""
+    elif tool == "ask_human":
+        return f"질문: {md(args['question'])}"
+    elif tool == "propose_plan":
+        out = len(r["data"]["excluded"])
+        text = f"복사할 파일 {r['included']}개" + (f", 뺀 파일 {out}개" if out else "")
+    elif tool == "verify_links":
+        text = ", ".join(f"{i['item_id']} {_LINK[i['result']]}" for i in r["items"])
+    else:
+        text = args["summary"] if tool == "finish" else json.dumps(r, ensure_ascii=False)
+    return "결과: " + md(text)
+
+
+def app_event(d: dict, call: dict) -> str:
+    """모델의 도구가 아닌 줄: 사람의 답, 앱 단계, 한도, 오류."""
+    event, bad = d.get("event"), None
+    if d["kind"] == "limit":
+        name, text = "한도 도달", {"tool_calls": "도구 호출 한도", "seconds": "시간 한도"}[d["limit"]]
+    elif d["kind"] == "error":
+        name, bad = "오류", " ".join(str(d[k]) for k in ("detail", "error") if d.get(k))
+    elif event == "answer":
+        a, name = d["answer"], "사용자의 답"
+        bad = d["result"].get("error")
+        if a.get("unknown"):
+            text = "연결할 수 없다" if call["args"].get("kind") == "connect_drive" else UNKNOWN
+        elif a.get("connected"):
+            text = "연결했다"
+        elif "choice" in a:
+            text = a["choice"] + (f" (메모: {a['note']})" if a["note"] else "")
+        else:
+            text = ", ".join(f"{x['candidate_id']} " + ("아니다" if x["verdict"] == "deny" else f"맞다, {BASIS[x['basis']]}"
+                             + (f" (메모: {x['note']})" if x.get("note") else "")) for x in a["answers"])
+    elif event == "relinked":
+        name, text = "사용자가 재연결함", "검색 조건 기본값 유지" if d["kept_default"] else "검색 조건을 바꿈"
+    elif event is None:  # 계획이 어떻게 됐는지 모델에 알린 줄
+        name, text = "계획 결과를 에이전트에 알림", _STATUS.get(d["plan_status"], d["plan_status"])
+    else:
+        name = {"approve": "사용자가 승인함", "execute": "앱이 계획을 실행함", "reject": "사용자가 거절함",
+                "undo": "사용자가 복사본을 되돌림"}[event]
+        bad = None if d.get("ok", True) else d["reason"]
+        text = {"execute": f"파일 {d.get('copied')}개 복사", "undo": f"휴지통으로 {len(d.get('trashed', []))}개"}.get(event, "")
+    return f"**{name}**" + (f"  \n:red[{md(bad)}]" if bad else f"  \n{md(text)}" if text else "")
 
 
 # ---------------------------------------------------------------- 3. 질문
@@ -156,18 +273,23 @@ def question_card(state) -> None:
     q = state.pending
     fresh((state.wctx.run_id, q["question_id"]), choice=None, basis=None, note="")
     item = next((m for m in state.snapshot["missing"] if m["item_id"] == q["item_id"]), {})
-    st.markdown(f"## 빠진 파일 {md(item.get('name'))}")
-    st.markdown(f"#### {md(q['question'])}")
-    st.caption(f"트랙 {md(item.get('track') or '모름')}")
+    total = state.items[q["item_id"]]["candidate_count"]
+    asked = len(set(q["listen"]))
+    st.markdown(f"## {md(q['question'])}")
+    st.caption(md(f"빠진 파일 {item.get('name')} · 트랙 {item.get('track') or '모름'}"
+                  + (f" · 찾은 후보 {total}개 중 {asked}개" if 0 < asked < total else "")))
     cands = []
     if q["kind"] == "confirm_candidate":
         cands = [state.registry.get(c) for c in dict.fromkeys(q["listen"])]
         for i in range(0, len(cands), 2):  # 둘씩 나란히: 번갈아 들으며 비교한다
-            for col, c in zip(st.columns(min(len(cands), 2), gap="large"), cands[i:i + 2]):
+            for col, c in zip(st.columns(2, gap="medium"), cands[i:i + 2]):
                 with col:
                     candidate(c)
         labels = [*(c["path"] for c in cands), NONE, UNKNOWN]
     elif q["kind"] == "connect_drive":
+        if gone := [f for f in state.config["allowed_folders"] if not Path(f["path"]).is_dir()]:
+            st.text("지금 보이지 않는 폴더")
+            plain("\n".join(f"{f['id']}  {f['path']}" for f in gone))
         labels = ["연결했다", "연결할 수 없다"]
     else:
         labels = [*(o for o in q["options"] if o.strip() != UNKNOWN), UNKNOWN]
@@ -180,7 +302,7 @@ def question_card(state) -> None:
     if picked or (q["kind"] == "other" and n is not None and labels[n] != UNKNOWN):
         note = st.text_input("메모 (선택)", key="note")
     ready = n is not None and (picked is None or basis is not None)
-    if not (st.button("답 보내기", key="answer", type="primary", disabled=not ready, width="stretch") and ready):
+    if not (st.button("답 보내기", key="answer", type="primary", disabled=not ready) and ready):
         return
     if picked:
         answer = {"answers": [{"candidate_id": picked["candidate_id"], "verdict": "confirm", "basis": basis,
@@ -205,10 +327,11 @@ def candidate(c: dict) -> None:
     if audio := preview_bytes(c["path"]):
         st.audio(audio, format="audio/wav")
     else:
-        st.warning("미리듣기 불가")
+        st.markdown(":yellow[미리듣기 불가]")
     modified = str(f.get("mtime") or "모름")[:16].replace("T", " ")
-    st.text(f"수정일 {modified}\n{length} · {f.get('sample_rate')}Hz · {f.get('bit_depth')}bit"
-            + (f"\n주의: {warned}" if warned else ""))
+    st.text(f"수정일 {modified}\n{length} · {f.get('sample_rate') or '? '}Hz · {f.get('bit_depth') or '? '}bit")
+    if warned:
+        st.markdown(f":yellow[주의: {md(warned)}]")
 
 
 # ---------------------------------------------------------------- 4. 계획
@@ -217,33 +340,29 @@ def plan_card(state) -> None:
     plan = state.plan
     names = {m["item_id"]: m["name"] for m in state.snapshot["missing"]}
     st.markdown(f"## 파일 {len(plan['items'])}개를 복사할까요?")
-    st.caption(f"복사 계획 {plan['plan_id']}")
+    st.caption(f"복사 계획 {plan['plan_id']}. 승인하면 세션 파일을 먼저 백업합니다. 원본은 그대로 두고 복사만 합니다.")
     for i in plan["items"]:
         basis = (state.registry.get(i["candidate_id"])["verdict"] or {}).get("basis")
         why = BASIS.get(basis["type"], basis["type"]) + (f" ({basis['note']})" if basis["note"] else "") \
             if basis else "파일 ID 일치"
         st.markdown(f"#### {md(i['name'])}")
-        for col, label, path in zip(st.columns(2, gap="large"), ("원본", "복사할 곳"), (i["source"], i["dest"])):
-            with col:
-                st.text(label)
-                plain(path)
-        st.text(f"근거: {why}\n항목 {i['item_id']} · 해시 {(i['sha256'] or '')[:8]}")
+        st.text(f"근거: {why}")
+        plain(f"원본\n{i['source']}\n\n복사할 곳\n{i['dest']}")
+        st.caption(f"항목 {i['item_id']} · 해시 {(i['sha256'] or '')[:8]}")
     if plan["excluded"]:
         st.text("뺀 항목\n" + "\n".join(f"- {e['item_id']}  {names.get(e['item_id'])}: {e['reason']}"
                                      for e in plan["excluded"]))
-    no = st
     if state.execution is not None:
-        st.warning("이 실행은 이미 계획을 실행했다. 새 실행을 시작하세요 (브라우저를 새로 고침).")
-    else:
-        st.text("승인하면 세션 파일을 먼저 백업하고, 원본은 그대로 둔 채 복사만 한다.")
-        yes, no = st.columns([3, 1])
-        if yes.button("승인", key="approve", type="primary", width="stretch"):
+        st.warning("이 실행에서는 이미 한 번 복사했습니다. 이 계획을 거절하고 새 실행을 시작하세요.")
+    buttons = st.container(horizontal=True)
+    if state.execution is None:
+        if buttons.button("승인", key="approve", type="primary"):
             if gate(state, "approve", approve(state, True))["ok"]:
                 gate(state, "execute", execute_plan(state))
                 if state.status != "waiting_relink":  # 복사한 것이 없다: 이유를 에이전트에 알리고 마무리한다
                     resume(state, {"type": "plan_outcome"})
             st.rerun()
-    if no.button("거절", key="reject", width="stretch"):
+    if buttons.button("거절", key="reject"):
         if gate(state, "reject", approve(state, False))["ok"]:
             resume(state, {"type": "plan_outcome"})
         st.rerun()
@@ -252,7 +371,7 @@ def plan_card(state) -> None:
 def gate(state, event: str, result: dict) -> dict:
     """사람이 누른 앱 단계를 trace에 남긴다. 실패하면 이유를 다음 화면에 보인다."""
     state.trace.log("gate", event=event, **result)
-    ss["notice"] = None if result.get("ok", True) else f"{event} 실패: {result['reason']}"
+    ss["notice"] = None if result.get("ok", True) else f"{GATES[event]}하지 못했습니다: {result['reason']}"
     return result
 
 
@@ -261,31 +380,35 @@ def gate(state, event: str, result: dict) -> dict:
 def result_card(state) -> None:
     run = state.execution
     names = {m["item_id"]: m["name"] for m in state.snapshot["missing"]}
-    st.subheader("실행 결과")
-    st.text("\n".join(f"{i}  {names.get(i)}: {'복사함' if r['result'] == 'copied' else r['result'] + ' — ' + r['reason']}"
-                      for i, r in run["items"].items()))
-    if not run["copied"]:
-        return
-    if state.status == "waiting_relink" and not (ss.get("undone") or {}).get("trashed"):
+    if state.status == "waiting_relink" and not trashed():
         relink_card(state)
-    undo_card(state)
+    for i, r in run["items"].items():
+        if r["result"] != "copied":
+            why = REASONS.get(r["reason"], r["reason"].removeprefix("backup_failed: "))
+            st.markdown(f":red[{md(names.get(i))}: 복사하지 못함]  \n{md(why)}")
+    if run["copied"]:
+        undo_card(state, [names.get(i) for i, r in run["items"].items() if r["result"] == "copied"])
+
+
+def trashed() -> list:
+    return (ss.get("undone") or {}).get("trashed") or []
 
 
 def relink_card(state) -> None:
     fake = state.config["input_mode"] == "fake"
     fresh((state.wctx.run_id, "relink"), kept_default=None, new_text_path="")
-    st.subheader("재연결 안내")
-    st.text("Pro Tools의 재연결 창에서 아래 폴더를 검색 위치로 고르고, 검색 조건은 기본값(이름 + 파일 ID)을 그대로 둔다.\n"
-            "Missing Files 창이 뜨면 Skip All을 고른다.")
+    st.markdown("## Pro Tools에서 재연결하세요")
+    st.text("재연결 창에서 아래 폴더를 검색 위치로 고르고, 검색 조건은 기본값(이름 + 파일 ID)을 그대로 두세요. "
+            "Missing Files 창이 뜨면 Skip All을 고르세요.")
     plain(str(recovery_dir(state.wctx)))
     if fake:
-        st.info("데모: 재연결을 흉내 냄 (실제 Pro Tools에 연결하지 않는다)")
+        st.caption("데모: 재연결을 흉내 냄 (실제 Pro Tools에 연결하지 않습니다)")
     kept = st.radio("기본 조건을 유지했나요?", ["예", "아니오"], index=None, key="kept_default", horizontal=True)
     new_text = ""
     if error := ss.get("relink_error"):
-        st.error(md(f"세션을 다시 읽지 못함: {error}"))
-        st.caption("Pro Tools를 확인하고 다시 누르거나, 새로 내보낸 Session Info 경로를 넣는다. "
-                   "텍스트에는 내보낸 시각이 없어 결과는 \"확인 불가\"가 된다.")
+        st.error(md(f"세션을 다시 읽지 못했습니다: {error}"))
+        st.text("Pro Tools를 확인하고 다시 누르거나, 새로 내보낸 Session Info 경로를 넣으세요. "
+                "텍스트에는 내보낸 시각이 없어 결과는 \"확인 불가\"가 됩니다.")
         new_text = st.text_input("새 Session Info 텍스트 경로", key="new_text_path").strip()
     if not (st.button("재연결했어요", key="relinked", type="primary", disabled=kept is None) and kept):
         return
@@ -295,53 +418,79 @@ def relink_card(state) -> None:
             snap = read_snapshot({**state.config, "input_mode": "text", "session_text_path": full(new_text)})
     if "error" in snap:
         state.trace.log("error", event="relink_read", error=snap["error"], detail=snap.get("detail"))
-        ss["relink_error"] = f"{snap['error']} — {snap.get('detail')}"
+        ss["relink_error"] = f"{snap.get('detail') or ''} ({snap['error']})"
     else:
         ss["relink_error"] = None
         resume(state, {"type": "relinked", "kept_default": kept == "예", "snapshot": snap})
     st.rerun()
 
 
-def undo_card(state) -> None:
-    st.subheader("되돌리기")
-    st.text("파일: 이 실행이 만든 복사본을 휴지통으로 옮긴다. 원본은 그대로다.")
-    st.warning("Pro Tools가 이 복사본을 쓰고 있으면 다시 빠진다.")
+def undo_card(state, copied: list) -> None:
+    st.subheader("되돌리기", anchor=False)
     if undone := ss.get("undone"):
         st.text(f"휴지통으로 옮김: {', '.join(undone['trashed']) or '없음'}\n"
                 f"옮기지 못함 (없거나 내용이 바뀜): {', '.join(undone['skipped']) or '없음'}")
-    if not (undone or {}).get("trashed") and st.button("복사본 되돌리기", key="undo"):
-        ss["undone"] = gate(state, "undo", undo_copies(state))
-        st.rerun()
-    st.text("세션 연결: 앱이 되돌리지 않는다. 아래의 백업한 .ptx를 Pro Tools에서 직접 연다.")
+    if not trashed():
+        st.text(f"이 실행이 복사한 파일 {len(copied)}개({', '.join(map(str, copied))})를 휴지통으로 옮깁니다. 원본은 그대로입니다.")
+        st.markdown(":yellow[Pro Tools가 이 복사본을 쓰고 있으면 파일이 다시 빠진다는 점에 주의하세요.]")
+        if st.button("복사본 되돌리기", key="undo"):
+            ss["undone"] = gate(state, "undo", undo_copies(state))
+            st.rerun()
+    st.text("세션의 연결은 앱이 되돌리지 않습니다. 되돌리려면 백업한 .ptx를 Pro Tools에서 직접 여세요.")
     plain(str(backup_dir(state.wctx) / Path(state.plan["session"]["path"]).name))
 
 
 # ---------------------------------------------------------------- 화면 순서
 
 def run_screen(state) -> None:
-    st.title(_STATUS.get(final_status(state), "진행 중"))
-    st.caption(f"Pro Tools 누락 미디어 진단·복구 준비 · 실행 {state.wctx.run_id}")
+    end = final_status(state)
+    name = _STATUS.get(end, "진행 중")
+    st.title("복사본을 되돌림" if trashed() else f":{COLORS[end]}[{name}]" if end in COLORS else name, anchor=False)
+    st.caption(md(f"{Path(state.config['session_path']).stem} · {state.config['symptom']} · 실행 {state.wctx.run_id}"))
     if state.status == "running":
         with st.spinner("에이전트가 진행 중"):
             step_until_pause(state, ss["llm"])
         st.rerun()  # 도는 동안 한 번 더 누른 버튼이 다음 질문이나 계획에 쓰이지 않게 새로 그린다
-    if notice := ss.get("notice"):
-        st.error(md(notice))
-    if card := {"waiting_human": question_card, "waiting_approval": plan_card}.get(state.status):
-        with st.container(border=True):  # 사람이 정할 것이 맨 위에 온다 (12/13 학생 결정)
+    todo, done = st.columns([3, 2], gap="large")  # 왼쪽은 사람이 할 일, 오른쪽은 에이전트가 한 일 (12/13 학생 결정)
+    with todo:
+        if notice := ss.get("notice"):
+            st.error(md(notice))
+        if state.status in ENDED or trashed():
+            ending(state, end)
+        if card := {"waiting_human": question_card, "waiting_approval": plan_card}.get(state.status):
             card(state)
-    progress(state)
-    if state.execution is not None:
-        result_card(state)
-    st.divider()
-    st.markdown(render_report(state))
+        if state.execution is not None:
+            result_card(state)
+        report = re.sub(r"(?m)^(#+ )", r"##\1", render_report(state))  # 화면 제목보다 작게
+        (st if state.status in ENDED else st.expander("지금까지의 리포트")).markdown(report)
+    with done:
+        progress(state)
+
+
+def ending(state, end: str) -> None:
+    if trashed():
+        text = "이 실행이 만든 복사본을 휴지통으로 옮겼습니다. 원본은 그대로입니다."
+    elif end == "done":
+        text = "빠진 파일이 계획한 복사본에 모두 연결됐습니다." if state.links else "검사 결과는 리포트에 있습니다."
+        text = text if state.items else f"빠진 파일이 없습니다. {text}"
+    else:
+        text = ENDINGS.get(end, "")
+    st.text(text)
+    if state.execution is not None and state.execution["copied"] and not trashed():
+        st.caption("새 실행을 시작하면 이 실행의 복사본은 이 화면에서 되돌릴 수 없습니다.")
+    if st.button("새 실행", key="new_run"):
+        ss.pop("run", None)
+        st.rerun()
 
 
 st.set_page_config(page_title="Pro Tools 누락 미디어", layout="wide")
+st.html(STYLE)
 # Streamlit은 실행 중에 또 누르면 앞 스크립트가 끝나기 전에 새 스크립트를 함께 돌린다.
 # 한 번에 하나만 돌게 해서 승인·실행·루프가 겹치지 않게 한다. 기다린 쪽은 바뀐 상태를 보고 그린다
 with ss.setdefault("lock", threading.Lock()):
     if "run" in ss:
-        run_screen(ss["run"])
+        with st.container(width=1240):
+            run_screen(ss["run"])
     else:
-        start_screen()
+        with st.container(width=720):
+            start_screen()
