@@ -1153,7 +1153,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     1. `plan.status`가 `backup_failed`·`invalidated` → 그 값
     2. `state.status`가 `limit`·`error`·`waiting_human`·`waiting_relink` → 그 값
     3. `state.status`가 `waiting_approval` → `plan.status`가 `partially_failed`·`rejected`면 그 값, 아니면 `waiting_approval`
-    4. `state.status`가 `finished` → `report`의 `out_of_scope`가 True면 `out_of_scope` / `snapshot`이 None이면 `connect_failed` / `plan.status`가 `partially_failed`·`rejected`면 그 값 / 항목 중 `search_incomplete`가 있으면 `search_incomplete` / `hold`·`needs_human`·`unsearched`가 있으면 `hold` / `not_found`가 있으면 `not_found` / 나머지 `done`
+    4. `state.status`가 `finished` → `report`의 `out_of_scope`가 True면 `out_of_scope` / `snapshot`이 None이면 `connect_failed` / `plan.status`가 `partially_failed`·`rejected`면 그 값 / 항목 중 `search_incomplete`가 있으면 `search_incomplete` / `hold`·`needs_human`·`unsearched`가 있으면 `hold` / `not_found`가 있으면 `not_found` / `plan.status`가 `executed`인데 `state.links`가 없거나 planned가 아닌 항목이 있으면 `link_unconfirmed`(연결 미확인) / 나머지 `done` (12/13 학생 결정: 모든 항목이 계획대로 연결됐을 때만 완료)
     5. 그 밖에는 `state.status` 그대로
 
 **할 일**
@@ -1216,6 +1216,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   ```
 - [ ] 구현
 - [ ] 확인: `pytest tests/test_verify_report.py -v` → 19 passed / `pytest -q` → 142 passed, 1 deselected
+- [ ] `link_unconfirmed` 추가 (12/13 학생 결정): 테스트 세션이 `test_final_status_table`의 한 줄을 고치고 `test_final_status_links`를 더한다 → 구현 → 20 passed / 143 passed, 1 deselected
 - [ ] 프롬프트 시험: E06·E10을 1번씩 → trace의 `reason`을 읽고 `agent/prompt.py`를 고친다. 고친 이유는 8절에 (12/11 학생 결정: Task 13에서 옮김)
 - [ ] 도구 호출 한도 확정: 위 시험과 Task 13 E02 시험의 실제 도구 호출 횟수(trace의 `tool_call` 줄 수)를 재고, 재연결 뒤 `verify_links`·`finish`에 쓸 여유를 더해 학생이 F1의 40회를 확정한다 (12/11 학생 지시)
 - [ ] D1–D6마다 trace 한 줄씩 9절 메모에 모은다 (Agent 기준의 증거, 영상 재료. 12/11 학생 결정: Task 13에서 옮김)
@@ -1232,6 +1233,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 2. **진행 기록:** 도구와 이유 (trace 요약), 꺼진 검사
 3. **질문 카드:** 질문, 선택지, 미리듣기(`st.audio(preview_bytes(…))`), 근거 종류(재연결 창 Unique ID / 미리듣기 / 기억), 메모 → **[답 보내기]** → `resume(answer)`
 4. **계획:** 넣은 항목(절대 경로·해시 앞 8자·근거), 뺀 항목(이유) → **[승인]** / **[거절]** → `approve` → `execute_plan` 또는 `resume(plan_outcome)`
+   - 이미 복사를 실행한 실행에서 새 계획이 나오면 **[승인]** 대신 "새 실행을 시작하세요"를 보여 준다. 백업 이름이 겹쳐 두 번째 실행은 항상 백업 실패가 된다 (12/13 학생 결정, 실행 코드는 그대로 둔다)
 5. **실행 결과:** 항목별 결과, 백업 위치, (Task 2에서 대화상자가 떴다면) "Missing Files가 뜨면 Skip All", 재연결 안내(검색 위치 = 복구 폴더, 조건 = 기본값 유지)
    - **[복사본 되돌리기]**
    - **[재연결했어요]** + "기본 조건을 유지했나요?" (+ 텍스트 모드면 새 Session Info 파일) → `resume(relinked)`
@@ -1371,6 +1373,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | 2026-12-07 | LLM 공급자·모델 (Task 13, 17) | 미정 (기본값 FakeLLM) | Gemini API 무료 등급 `Gemini 3.5 Flash Lite`. 한도가 모자라면 `Gemini 3.1 Flash Lite`(별도 한도), 그다음 Ollama 로컬 모델. 키는 `.env`의 `LLM_API_KEY`, 호출은 `agent/llm.py` 한 곳. `google-genai` 설치는 Task 13에서 승인 | 비용 0원. AI Studio 무료 한도(12/07 확인): 3.5·3.1 Flash Lite 각 RPM 15 / TPM 250K / RPD 500, Flash 계열은 RPD 20이라 평가 불가. 평가 1회 추정 250~400 요청 (학생 결정) |
 | 2026-12-11 | 차단 규칙 B2-weak (SPEC F6) | 가장 긴 클립보다 짧은 후보는 차단 (12/07에 정한 약한 배제) | 차단하지 않고 경고 W7을 붙여 사람에게 묻는다. 확정은 그대로 사람 확인으로만 | 클립 길이는 타임라인 길이라, Elastic Audio로 늘인 클립은 원본 파일보다 길 수 있다. 차단하면 진짜 원본이 탈락한다 (학생 결정) |
 | 2026-12-11 | 진단 검사 방식 (SPEC D1) | 미정 (기본값 A) | A: 모델이 `run_check`로 검사를 골라 부른다. SPEC 5절·9절 수정 (학생 지시) | B로 하면 모델이 검사를 고르는 판단(D1)이 사라진다 |
+| 2026-12-13 | 최종 상태 (Task 15) | 복사한 뒤에는 연결 확인 결과와 상관없이 `done` | 모든 항목이 계획대로 연결됐을 때만 `done`, 아니면 `link_unconfirmed` | 여전히 누락인데 "완료"로 나온다 |
+| 2026-12-13 | 한 실행의 두 번째 계획 (Task 16) | 정하지 않음 | 화면에서 새 실행을 안내, 실행 코드는 그대로 | 백업 이름이 겹쳐 항상 `backup_failed`. 덮어쓰지 않으므로 안전하다 |
 
 **DESIGN 일괄 수정 대기 목록** (반영하면 지운다)
 - 6절: 쓰기 검사의 `.ptx` 예외 — `create`이고 이 실행의 백업 폴더 안이면 새 `.ptx`를 허용한다 (SPEC F10·AC5 "백업한 `.ptx`를 사람이 연다"). DESIGN 6절의 "`.ptx`… 쓰기 함수는 아예 만들지 않는다"와 어긋난다. 12/09 학생 결정, Task 9 `7cb41fd`, 테스트 `test_ptx_only_new_in_backup_dir` (`a778de2`)
@@ -2429,6 +2433,60 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     ```
   - 도우미 점검 (일회용 스텁, scratchpad): `19 failed`. 18개는 스텁의 `NotImplementedError`, `test_same_second`는 아직 없는 `execution["at"]`의 `KeyError`
 - 커밋 메시지 제안: `test(tools): Task 15 연결 확인·리포트 테스트 추가`
+내가 확인한 것 (학생):
+결정 (학생):
+
+### Task 15 — 연결 확인·리포트: 구현 단계 (2026-12-13)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `tools/verify.py`, `tools/finish.py`, `agent/report.py` (새 파일) / `safety/execute.py`, `agent/state.py`, `adapters/sessiontext.py` (PLAN에 적힌 한두 줄) / `docs/PLAN.md` (이 기록)
+- 한 일: 재연결 뒤 항목별 확인(`verify_links`), 실행 끝내기(`finish`), 최종 상태와 `report.md`(`final_status`·`render_report`)를 만들었다. Gemini·실제 Pro Tools·`.env`는 쓰지 않았다.
+- 테스트가 보지 않는 동작:
+  - `relink_snapshot`이 `{"error": ...}`면 모든 항목이 unverifiable이고 이유는 "세션을 다시 읽지 못함 (connect_failed)"이다. Pro Tools를 다시 읽지 않는다. `detail`은 절대 경로가 들어 있을 수 있어 넣지 않는다
+  - 파일 이름과 모델이 쓴 글은 줄바꿈을 공백으로 바꾸고 `|`·`*`·`[`·`]`·`<`·백틱·역슬래시 앞에 `\`를 붙인다. 표가 깨지거나 링크·이미지·제목으로 바뀌지 않는다
+  - 머리: 최종 상태, 세션 이름과 경로(못 읽었으면 "읽지 못함"), 입력 방식, 꺼진 검사(C1–C4는 `checks.run`이 unavailable인 것, B1은 길이·포맷을 모두 모를 때, B2는 `source_ranges`를 모를 때), 얻지 못한 정보, 한도 도달(예/아니오와 도구 호출·질문 횟수)
+- 가정:
+  - 경로 비교는 `adapters/ptsl.py`와 같이 심볼릭 링크를 풀고 NFC·대소문자 무시로 한다
+  - 계획한 복사본은 이 실행이 실제로 만든 것(`wctx.recorded`)만 인정한다
+  - 항목 표에 DESIGN 8.2에 없는 ID 열과 "복사" 열(SPEC F11 "항목별 기록")을 더했다
+  - `report.md`를 쓰지 못하면 예외 없이 trace에 `error`를 남긴다
+- 학생이 정할 것 (고치지 않았다):
+  - 순서표대로면 연결 확인이 still_missing·other_file·unverifiable이어도 최종 상태가 `done`("완료")이다. 연결 확인 결과는 리포트의 다른 절에만 나온다
+  - 한 실행에서 두 번째 계획을 승인·실행하면 항상 `backup_failed`(exists)다. 백업 폴더가 실행마다 하나라 첫 백업과 이름이 겹친다 (Task 9부터 있던 동작). 덮어쓰지 않으므로 안전하지만 두 번째 복사는 되지 않는다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_verify_report.py -v` → 19 passed / `.venv/bin/pytest -q` → 142 passed, 1 deselected
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_verify_report.py -v` →
+    ```
+    tests/test_verify_report.py::test_planned PASSED                         [  5%]
+    tests/test_verify_report.py::test_other_file PASSED                      [ 10%]
+    tests/test_verify_report.py::test_still_missing PASSED                   [ 15%]
+    tests/test_verify_report.py::test_ambiguous PASSED                       [ 21%]
+    tests/test_verify_report.py::test_stale_text PASSED                      [ 26%]
+    tests/test_verify_report.py::test_other_session PASSED                   [ 31%]
+    tests/test_verify_report.py::test_nfd_dest PASSED                        [ 36%]
+    tests/test_verify_report.py::test_id_condition PASSED                    [ 42%]
+    tests/test_verify_report.py::test_report_counts_from_code PASSED         [ 47%]
+    tests/test_verify_report.py::test_final_status_backup_failed PASSED      [ 52%]
+    tests/test_verify_report.py::test_same_second PASSED                     [ 57%]
+    tests/test_verify_report.py::test_unplanned_item PASSED                  [ 63%]
+    tests/test_verify_report.py::test_file_id_pairing PASSED                 [ 68%]
+    tests/test_verify_report.py::test_no_real_ptsl PASSED                    [ 73%]
+    tests/test_verify_report.py::test_verify_before_execution PASSED         [ 78%]
+    tests/test_verify_report.py::test_relink_guide PASSED                    [ 84%]
+    tests/test_verify_report.py::test_final_status_table PASSED              [ 89%]
+    tests/test_verify_report.py::test_report_any_state PASSED                [ 94%]
+    tests/test_verify_report.py::test_links_in_report PASSED                 [100%]
+    ============================== 19 passed in 0.41s ==============================
+    ```
+  - `.venv/bin/pytest -q` →
+    ```
+    ........................................................................ [ 50%]
+    ......................................................................   [100%]
+    142 passed, 1 deselected in 1.54s
+    ```
+  - `.venv/bin/flake8 --max-line-length 120 agent tools safety adapters eval` → 출력 없음 (통과)
+  - 일회용 점검 (커밋 안 함, 가짜 세션): 시나리오 16개를 기준선으로 끝까지 → 예외 없이 모두 `report.md` 생성, 승인까지 간 9개 중 8개 planned, E17은 backup_failed. E06을 도구 호출 한도 0–19회로 멈춰도 모두 `report.md` 생성
+- 하지 않은 것: E06·E10 프롬프트 시험, 도구 호출 한도 확정, D1–D6 trace 모으기 (학생이 말하면 한다)
+- 커밋 메시지 제안: `feat(tools): Task 15 연결 확인·finish·리포트 추가`
 내가 확인한 것 (학생):
 결정 (학생):
 

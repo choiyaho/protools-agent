@@ -32,6 +32,7 @@ class RunState:
     trace: object | None = None
     kept_default: bool | None = None
     relink_snapshot: dict | None = None
+    links: dict | None = None  # verify_links의 마지막 결과
 
 
 def new_run_id(runs_dir: Path, now: datetime) -> str:

@@ -42,9 +42,9 @@ def approve(state, approved: bool, note: str = "") -> dict:
 def _finish(state, status: str, items: dict) -> dict:
     """SPEC F8-7 기록."""
     copied = sum(r["result"] == "copied" for r in items.values())
-    result = {"ok": True, "status": status, "copied": copied, "items": items}
+    result = {"ok": True, "status": status, "copied": copied, "items": items, "at": _now()}
     w = safe_write_run_file("execution.json", json.dumps(
-        {"plan_id": state.plan["plan_id"], "version": state.plan["version"], "at": _now(), **result},
+        {"plan_id": state.plan["plan_id"], "version": state.plan["version"], **result},
         ensure_ascii=False, indent=2), state.wctx)
     if not w["ok"]:
         result["record_error"] = w["reason"]
