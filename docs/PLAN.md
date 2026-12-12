@@ -1284,6 +1284,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   # 12/13 추가 (학생 결정)
   def test_demo_e02(ptsl_calls):  # 시작 → 미리듣기 근거로 답 → 승인 → 재연결했어요 → done. 실제 PTSL을 부르지 않는다
   def test_answer_needs_choice_and_basis():  # 후보만 고르면 [답 보내기] 비활성. 모두 아니다·모름은 근거 없이
+  def test_answer_is_the_picked_candidate():  # E06: 둘째를 고르면 C002가 확정·계획된다. 모두 아니다 → 두 후보 모두 deny
   def test_demo_e06(monkeypatch):  # 미리듣기 2개, b""면 "미리듣기 불가". 모름 → hold, [승인] 없음
   def test_demo_e17():  # backup_failed, [재연결했어요]·"재연결 안내"·복사본 없음
   def test_reject():  # rejected, 세션 폴더 그대로
@@ -1299,7 +1300,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_other_answer(two_cands):  # other의 choice·note가 data에, 상태는 그대로
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_app.py -v` → 14 passed / `pytest -q` → 158 passed, 1 deselected / `streamlit run app.py` → 브라우저에서 아래 직접 확인
+- [ ] 확인: `pytest tests/test_app.py -v` → 15 passed / `pytest -q` → 159 passed, 1 deselected / `streamlit run app.py` → 브라우저에서 아래 직접 확인
 - [ ] 학생 직접 확인 (스크린샷은 영상 재료)
   - 데모 E02: 질문 → 승인 → 실행 → 재연결했어요
   - E06: 보류
@@ -2679,7 +2680,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 라디오의 이름과 선택지는 Streamlit이 늘 마크다운으로 해석한다. 기호를 막되, 답의 `choice`에는 모델이 준 원래 글을 넣는다. 파일 이름도 데이터이므로 같이 막는다
   - 질문마다 `choice`·`basis` key가 같아서 앞 질문의 선택이 남을 수 있다. 질문이 바뀌면 비운다
 - 한계: 진행 기록(도구와 이유)·계획 표의 내용·한도 입력칸·진행 중 표시는 보지 않는다. 실제 Gemini·Pro Tools·브라우저에서의 모습은 학생 직접 확인으로 본다
-- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_app.py -v` → 14 passed, `.venv/bin/pytest -q` → 158 passed, 1 deselected
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_app.py -v` → 15 passed, `.venv/bin/pytest -q` → 159 passed, 1 deselected (검토 뒤 1개 추가)
 - 실제로 실행한 명령과 출력:
   - `.venv/bin/pytest tests/test_app.py -v` → 14개 모두 `FileNotFoundError: AppTest script not found at …/app.py`, `14 failed`
   - `.venv/bin/pytest -q --ignore=tests/test_app.py` →
@@ -2689,8 +2690,12 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     ```
   - 일회용 점검 (scratchpad): 화면 없이 같은 순서로 돌리면 E02 done·E06 hold·E17 backup_failed·E16 link_unconfirmed·거절 rejected·없는 폴더 connect_drive 질문 (기대값과 같음). 라디오를 보이는 글로 고르는 도우미는 작은 Streamlit 예제로 확인했다. `app.py`가 없어 테스트 전체를 통과시켜 본 것은 아니다
 - 커밋 메시지 제안: `test(app): Task 16 화면 테스트 추가`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/13. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+  - 테스트 14개와 `test_other_answer`가 인수인계의 A·B 목록과 모두 대응한다
+  - 다시 실행: `test_app.py` 14 failed (`app.py` 없음), 나머지 1 failed(`test_other_answer`), 143 passed, 1 deselected (예상한 실패)
+  - **보완한 것 1개 (학생 지시로 테스트 추가, 12/13):** 고른 후보와 보낸 답의 후보 ID가 같은지 보는 테스트가 없었다. 답까지 보내는 사례(E02·E16·E17)는 후보가 하나뿐이라, 둘째를 골랐는데 첫째가 확정되는 잘못을 잡지 못했다 (틀린 파일이 복사된다). "모두 아니다"가 모든 후보를 deny로 보내는지도 보지 않았다. 후보가 둘인 E06으로 `test_answer_is_the_picked_candidate`를 더해 막았다. 테스트는 15개가 됐고, `app.py`가 없어 `15 failed`. 화면 없이 같은 답을 넣으면 기대값과 같다
+  - 작은 구멍: `test_reject`의 `gate` 확인은 루프의 `resume`이 남기는 줄로도 통과한다. `test_undo`의 ".ptx" 확인은 세션 경로만 보여도 통과한다
+결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
 

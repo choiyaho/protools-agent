@@ -204,6 +204,24 @@ def test_answer_needs_choice_and_basis():
     assert [a["verdict"] for a in run_of(at).answers] == ["unknown"]
 
 
+def test_answer_is_the_picked_candidate():  # 후보 2개(Take_A = C001, Take_B = C002). 다른 후보가 확정되면 틀린 파일이 복사된다
+    at = start_demo("E06")
+    pick(at, "choice", "Take_B/HH_01.wav")
+    at.radio(key="basis").set_value("memory").run()
+    at.get_by_key("note").set_value("둘째 테이크").run()
+    click(at, "answer")
+    (a,) = run_of(at).answers
+    assert (a["candidate_id"], a["verdict"]) == ("C002", "confirm")
+    assert (a["basis"]["type"], a["basis"]["note"]) == ("memory", "둘째 테이크")
+    assert source_of(at).parts[-2:] == ("Take_B", "HH_01.wav")
+
+    at = start_demo("E06")
+    pick(at, "choice", "모두 아니다")
+    click(at, "answer")
+    assert [(a["candidate_id"], a["verdict"], a["basis"]) for a in run_of(at).answers] == [
+        ("C001", "deny", None), ("C002", "deny", None)]
+
+
 def test_demo_e06(monkeypatch):
     at = start_demo("E06")
     assert len(at.get("audio")) == 2 and not shown(at, "미리듣기 불가")
