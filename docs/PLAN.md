@@ -1208,6 +1208,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_verify_before_execution(state_of):  # 실행 전 → error, 예외 없음
   def test_relink_guide(executed, backup_failed_state):  # "재연결 안내"는 복사했을 때만
   def test_final_status_table(state_of):  # 위 순서표와 겹치는 경우 29줄
+  def test_final_status_links(executed):  # 12/13 추가 (학생 결정): 계획대로 연결 → done, 다른 파일·누락·확인 불가 → link_unconfirmed
   def test_report_any_state(scn, tmp_path):  # 세션을 읽기 전에 멈춰도 report.md가 생긴다
   def test_links_in_report(executed):  # 항목별 확인 결과, "Pro Tools ID 조건으로 연결됨"
 
@@ -1236,7 +1237,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
    - 이미 복사를 실행한 실행에서 새 계획이 나오면 **[승인]** 대신 "새 실행을 시작하세요"를 보여 준다. 백업 이름이 겹쳐 두 번째 실행은 항상 백업 실패가 된다 (12/13 학생 결정, 실행 코드는 그대로 둔다)
 5. **실행 결과:** 항목별 결과, 백업 위치, (Task 2에서 대화상자가 떴다면) "Missing Files가 뜨면 Skip All", 재연결 안내(검색 위치 = 복구 폴더, 조건 = 기본값 유지)
    - **[복사본 되돌리기]**
-   - **[재연결했어요]** + "기본 조건을 유지했나요?" (+ 텍스트 모드면 새 Session Info 파일) → `resume(relinked)`
+   - **[재연결했어요]** + "기본 조건을 유지했나요?" → `resume(relinked)`
+   - 텍스트 모드 (12/13 학생 결정): 화면이 먼저 `read_via_ptsl`로 읽어 `snapshot`으로 넘긴다. 오류면 이유를 보여 주고 새 Session Info 파일을 받는다. 텍스트에는 내보낸 시각이 없어 결과는 "확인 불가", 최종 상태는 `link_unconfirmed`다
+   - 가짜 세션(`input_mode: fake`)에서는 실제 Pro Tools에 연결하지 않는다
 6. **리포트:** `report.md`, 연결 확인 결과, 최종 상태
 
 **할 일**
@@ -1375,6 +1378,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | 2026-12-11 | 진단 검사 방식 (SPEC D1) | 미정 (기본값 A) | A: 모델이 `run_check`로 검사를 골라 부른다. SPEC 5절·9절 수정 (학생 지시) | B로 하면 모델이 검사를 고르는 판단(D1)이 사라진다 |
 | 2026-12-13 | 최종 상태 (Task 15) | 복사한 뒤에는 연결 확인 결과와 상관없이 `done` | 모든 항목이 계획대로 연결됐을 때만 `done`, 아니면 `link_unconfirmed` | 여전히 누락인데 "완료"로 나온다 |
 | 2026-12-13 | 한 실행의 두 번째 계획 (Task 16) | 정하지 않음 | 화면에서 새 실행을 안내, 실행 코드는 그대로 | 백업 이름이 겹쳐 항상 `backup_failed`. 덮어쓰지 않으므로 안전하다 |
+| 2026-12-13 | 텍스트 입력의 연결 확인 (Task 16) | 새 Session Info 텍스트로 확인 | PTSL로 먼저 읽고, 안 되면 텍스트 | 텍스트에는 내보낸 시각이 없어 늘 "확인 불가"가 된다. PTSL로 읽으면 `done`까지 갈 수 있다 |
 
 **DESIGN 일괄 수정 대기 목록** (반영하면 지운다)
 - 6절: 쓰기 검사의 `.ptx` 예외 — `create`이고 이 실행의 백업 폴더 안이면 새 `.ptx`를 허용한다 (SPEC F10·AC5 "백업한 `.ptx`를 사람이 연다"). DESIGN 6절의 "`.ptx`… 쓰기 함수는 아예 만들지 않는다"와 어긋난다. 12/09 학생 결정, Task 9 `7cb41fd`, 테스트 `test_ptx_only_new_in_backup_dir` (`a778de2`)
@@ -2489,6 +2493,31 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 커밋 메시지 제안: `feat(tools): Task 15 연결 확인·finish·리포트 추가`
 내가 확인한 것 (학생):
 결정 (학생):
+
+### Task 15 — `link_unconfirmed` 추가: 테스트 단계 (2026-12-13)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_verify_report.py` (순서표 한 줄 수정, 테스트 1개 추가), `docs/PLAN.md` (Task 15 테스트 목록 한 줄, 이 기록)
+- 한 일: `FINAL_STATUS`에서 연결을 확인하지 않은 `executed`의 기대값을 `done` → `link_unconfirmed`로 바꿨다. `test_final_status_links`는 `relinked` → `verify_links` → `finish`까지 진행해 네 경우의 최종 상태와 리포트의 "연결 미확인"을 본다. 구현 코드는 고치지 않았다.
+- 가정: 리포트의 "연결 미확인"은 `link_unconfirmed`일 때만 나온다 (다른 절에서 이 말을 쓰지 않는다)
+- 학생이 알 것: Session Info 텍스트 입력은 `read_at`이 늘 None이라 연결 확인이 모두 unverifiable이다. 그래서 텍스트로 복사까지 한 실행은 제대로 연결해도 `done`이 되지 않고 늘 `link_unconfirmed`로 끝난다
+- 확인 방법과 기대 결과: 지금은 2 failed, 18 passed. 구현 뒤 `.venv/bin/pytest tests/test_verify_report.py -v` → 20 passed, `.venv/bin/pytest -q` → 143 passed, 1 deselected
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_verify_report.py -v` →
+    ```
+    FAILED tests/test_verify_report.py::test_final_status_table - AssertionError:...
+    FAILED tests/test_verify_report.py::test_final_status_links - AssertionError:...
+    ========================= 2 failed, 18 passed in 0.60s =========================
+    ```
+    실패 이유: 표에서는 바꾼 한 줄만, 새 테스트는 다른 파일에 연결된 경우에서 `'done' != 'link_unconfirmed'`
+  - `.venv/bin/pytest -q` → `2 failed, 141 passed, 1 deselected in 1.63s`
+  - 네 경우의 `verify_links` 결과 (일회용 점검): 차례로 planned·other_file·still_missing·unverifiable
+- 커밋 메시지 제안: `test(report): Task 15 link_unconfirmed 최종 상태 테스트 추가`
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/13. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+  - 순서표는 지시한 한 줄만 바뀌었고, `test_final_status_links`는 정한 네 경우와 리포트의 "연결 미확인"을 모두 본다
+  - 다시 실행: `test_verify_report.py` 2 failed(`test_final_status_table`, `test_final_status_links`), 18 passed / 전체 2 failed, 141 passed, 1 deselected (예상한 실패)
+  - 테스트 수정이 꼭 필요한 문제는 찾지 못함
+  - 작은 구멍: 항목이 둘이고 하나만 planned인 경우는 보지 않는다. "하나라도 planned면 done"으로 잘못 구현해도 통과한다. 구현 diff에서 "모든 항목"인지 본다
+결정 (학생): 유지
 
 ## 9. 메모 — 영상·README 재료
 

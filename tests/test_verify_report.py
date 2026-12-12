@@ -271,7 +271,7 @@ FINAL_STATUS = [
     (("finished", None, True, False, ["unsearched"]), "hold"),
     (("finished", "executed", True, False, ["human_confirmed", "not_found", "hold"]), "hold"),
     (("finished", "executed", True, False, ["human_confirmed", "not_found"]), "not_found"),
-    (("finished", "executed", True, False, ["human_confirmed", "identity"]), "done"),
+    (("finished", "executed", True, False, ["human_confirmed", "identity"]), "link_unconfirmed"),  # links 없음 = 확인 안 함
     (("finished", None, True, False, []), "done"),
     # 5) 그 밖
     (("running", None, True, None, ["hold"]), "running"),
@@ -290,6 +290,17 @@ def test_final_status_table(state_of):
         if (got := final_status(st)) != want:
             wrong.append((status, plan, read, out_of_scope, items, f"기대 {want}", f"실제 {got}"))
     assert wrong == []
+
+
+def test_final_status_links(executed):  # 12/13 학생 결정: 복사한 뒤에는 모두 계획대로 연결됐을 때만 done
+    for after, want in (({"as_planned": True}, "done"), ({"path": ELSEWHERE}, "link_unconfirmed"),
+                        ({"missing": True}, "link_unconfirmed"),
+                        ({"as_planned": True, "read_at": BEFORE_EXECUTION}, "link_unconfirmed")):
+        relinked(executed, **after)
+        verify_links(executed, "ptsl")
+        finish(executed, ["C1"], [], [], False, "x")
+        assert (after, final_status(executed)) == (after, want)
+        assert ("연결 미확인" in report(executed)) == (want == "link_unconfirmed")
 
 
 def test_report_any_state(scn, tmp_path):  # 세션을 읽기 전에 시간 한도로 멈춘다
