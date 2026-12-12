@@ -21,6 +21,7 @@ from agent.loop import resume, start_run, step_until_pause
 from agent.report import _LINK, _STATUS, _checks_off, final_status, render_report
 from safety.execute import approve, execute_plan, undo_copies
 from safety.writeguard import backup_dir, recovery_dir, run_dir
+from tools.plan import CONFIRMED
 
 MANUAL, NONE, UNKNOWN = "직접 입력", "모두 아니다", "모름"
 BASIS = {"listen": "미리듣기로 테이크 확인", "memory": "녹음 날짜·테이크 기억",
@@ -41,6 +42,9 @@ CLIPS = {  # 빠진 항목의 상태 → 클립의 모양(STYLE의 class)과 글
     "unsearched": ("", "빠짐"), "needs_human": ("ask", "확인 필요"), "hold": ("warn", "판정 보류"),
     "not_found": ("warn", "찾지 못함"), "search_incomplete": ("warn", "검색 미완료"),
     "identity": ("found", "파일 ID 일치"), "human_confirmed": ("found", "원래 녹음으로 확인함")}
+LACKING = {"expected.samples": "길이", "expected.sample_rate": "샘플레이트", "expected.bit_depth": "비트 깊이",
+           "expected.channels": "채널 수", "expected.file_id": "파일 ID", "source_ranges": "클립이 쓰는 구간"}
+MODES = {"ptsl": "Pro Tools에서 읽기 (PTSL)", "text": "Session Info 텍스트", "fake": "데모 (가짜 세션)"}
 TITLES = {"running": "에이전트가 조사하고 있습니다", "waiting_human": "답이 필요합니다", "waiting_approval": "승인이 필요합니다",
           "waiting_relink": "재연결이 필요합니다"}
 ENDED = ("finished", "limit", "error")
@@ -51,7 +55,7 @@ COLORS = {  # 파랑은 사람 차례, 나머지는 결과
 ENDINGS = {  # 무슨 일이 있었고 다음에 무엇을 할지. done은 ending()이 만든다
     "hold": "원래 녹음을 확정하지 못한 파일이 있습니다. 확정하지 못한 파일은 복사하지 않았습니다.",
     "search_incomplete": "검색하지 못한 폴더가 있어 결론을 내리지 않았습니다. 드라이브 연결과 폴더 권한을 확인하고 다시 실행하세요.",
-    "not_found": "허용한 폴더에서 원래 녹음을 찾지 못했습니다. 다른 폴더를 허용해 다시 실행하세요.",
+    "not_found": "허용한 폴더에서 원래 녹음을 찾지 못한 파일이 있습니다. 다른 폴더를 허용해 다시 실행하세요.",
     "out_of_scope": "이 앱이 다루는 누락 미디어 문제가 아닙니다. 에이전트의 설명은 리포트에 있습니다.",
     "limit": "한도에 닿아 멈췄습니다. 한도를 늘려 다시 실행할 수 있습니다.",
     "connect_failed": "세션을 읽지 못했습니다. Pro Tools에 이 세션이 열려 있는지 확인하거나 Session Info 텍스트로 시작하세요.",
@@ -60,9 +64,9 @@ ENDINGS = {  # 무슨 일이 있었고 다음에 무엇을 할지. done은 endin
     "rejected": "계획을 거절했습니다. 이 계획의 파일은 복사하지 않았습니다.",
     "invalidated": "승인한 뒤 세션 파일이 바뀌어 아무것도 복사하지 않았습니다. 세션을 저장했다면 다시 실행하세요.",
     "link_unconfirmed": "복사는 했지만 계획대로 연결됐는지 확인하지 못했습니다. 리포트의 연결 확인 결과를 보세요.",
-    "error": "오류로 멈췄습니다. 이유는 \"에이전트가 한 일\"의 마지막 줄에 있습니다."}
+    "error": "오류로 멈췄습니다."}
 # config.toml로 정할 수 없는 것만: 밝은 주 버튼과 고른 라디오 안의 색(Streamlit은 흰색으로 고정), 한글을 낱말 중간에서 끊지 않기,
-# 리포트의 넓은 표가 옆 칸을 덮지 않기, 에이전트가 도는 동안 앞 화면의 입력칸과 버튼을 남기지 않기, 진행 기록의 작은 글, 트랙의 클립
+# 에이전트가 도는 동안 앞 화면의 입력칸과 버튼을 남기지 않기, 진행 기록의 작은 글, 트랙의 클립, 접힌 종이 리포트
 STYLE = """<style>
 [data-testid=stBaseButton-primary]:not(:disabled) { color: #1b1d1f }
 [data-testid=stRadioOption][data-selected] > div > div > div { background: #1b1d1f }
@@ -71,8 +75,6 @@ STYLE = """<style>
 [data-testid=stMain] :is(h1, h2, h3, h4, p, li, th, td, span) { word-break: keep-all; overflow-wrap: break-word }
 [data-testid=stMain] :is(h1, h2, h3, h4) { text-wrap: balance }
 [data-testid=stMain] :is(p, li) { text-wrap: pretty }
-[data-testid=stMarkdownContainer] table { display: block; overflow-x: auto }
-[data-testid=stMarkdownContainer] td:last-child { overflow-wrap: anywhere; min-width: 10em }
 [data-testid=stMain]:has(.st-key-log [data-testid=stSpinner])
   :is([data-stale=true], [data-testid=stLayoutWrapper]:not(:has([data-stale=false]))) { display: none }
 .st-key-log { background: #1b1d1f; border-radius: 4px; padding: 1.25rem }
@@ -98,6 +100,72 @@ STYLE = """<style>
 @keyframes relink { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
 @keyframes appear { from { opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .clip .back { animation: appear 0.2s ease-out } }
+.report { container-type: inline-size; color: #1c2421; line-height: 1.5; word-break: keep-all }
+.report * { word-break: inherit }
+.report .tab { display: inline-flex; align-items: center; gap: 0.625rem; padding: 0.5rem 1rem; background: #dde5e0;
+  border-radius: 2px 2px 0 0; font-weight: 600; cursor: pointer }
+.report .tab::after { content: ""; width: 0.4rem; height: 0.4rem; border: solid #1c2421; border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg) }
+.report .tab:focus-visible { outline: 2px solid #7db7f0; outline-offset: 2px }
+.report .edge { height: 7px; border-radius: 0 2px 2px 2px;
+  background: repeating-linear-gradient(#dde5e0 0 2px, #8fa398 2px 3px) }
+.report .fold { transform-origin: 50% 0; transform-style: preserve-3d }
+.report .face { position: relative; padding: 1.25rem 1.5rem; background: #dde5e0 }
+.report .face::after { content: ""; position: absolute; inset: 0; background: #0d1210; opacity: 0;
+  pointer-events: none }
+.report .fold .fold > .face { border-top: 1px solid #c3cfc8 }
+.report .sheet { display: none; position: relative; margin-top: -7px; outline: none;  /* 접힌 종이의 옆면을 덮는다 */
+  perspective: 1100px; perspective-origin: 50% 0 }
+.report:is(:hover, :focus-within) .sheet { display: block }
+.report:is(:hover, :focus-within) .tab::after { transform: translateY(2px) rotate(225deg) }
+.report .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.5rem; margin-bottom: 0.875rem }
+.report .head b { font-size: 1.375rem; font-weight: 700 }
+.report :is(th, dt) { font-size: 0.75rem; font-weight: 600; color: #3c5a4c; text-align: left }
+.report table { width: 100%; margin: 0; border-collapse: collapse; table-layout: fixed; color: inherit }
+.report th:nth-child(1) { width: 5.5rem }  /* 위쪽 클립의 트랙 칸과 세로로 맞는다 */
+.report th:nth-child(4) { width: 5.5rem }
+.report :is(th, td) { padding: 0.5rem 0.75rem; border: 1px solid #8fa398; vertical-align: top; overflow-wrap: anywhere }
+.report td b { font-weight: 700 }
+.report small { display: block; font-size: 0.8125rem; color: #3f4b46 }
+.report dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem 1.5rem;
+  margin: 0 }
+.report dd { margin: 0.125rem 0 0; overflow-wrap: anywhere }
+.report dl.paths { grid-template-columns: 1fr; gap: 0.625rem }
+.report dl.paths dd { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8125rem }
+.report .say { max-width: 70ch; margin: 0 0 1.25rem; font-size: 1.0625rem; line-height: 1.65 }
+.report .foot { margin: 1rem 0 0; font-size: 0.8125rem; color: #3f4b46 }
+.report .good { color: #17603a; font-weight: 700 }
+.report .warn { color: #6f4a00; font-weight: 700 }
+.report .bad { color: #96261b; font-weight: 700 }
+@container (max-width: 42rem) {
+  .report .face { padding: 1rem }
+  .report thead { display: none }
+  .report :is(table, tbody, tr, td) { display: block }
+  .report tr { border: 1px solid #8fa398; margin-bottom: 0.5rem }
+  .report td { display: grid; grid-template-columns: 3.5rem 1fr; gap: 0 0.5rem; border: 0; padding: 0.25rem 0.75rem }
+  .report td::before { content: attr(data-label); font-size: 0.75rem; font-weight: 600; line-height: 2; color: #3c5a4c }
+}
+@media (prefers-reduced-motion: no-preference) {  /* 병풍처럼 접었다 편다. 면마다 앞 면의 아래 끝에 매달려 있다 */
+  .report .sheet { transition: display 0.45s allow-discrete }
+  .report .tab::after { transition: transform 0.25s ease-out }
+  .report .fold, .report .face::after { transition: 0.8s cubic-bezier(0.33, 1, 0.68, 1) 0.08s }
+  .report:not(:hover, :focus-within) .fold { transform: rotateX(-84deg) }
+  .report:not(:hover, :focus-within) .fold .fold { transform: rotateX(168deg) }
+  .report:not(:hover, :focus-within) .fold .fold .fold { transform: rotateX(-168deg) }
+  .report:not(:hover, :focus-within) .face::after { opacity: 0.25 }
+  .report:not(:hover, :focus-within) .fold .fold > .face::after { opacity: 0.75 }
+  .report:not(:hover, :focus-within) .fold .fold .fold > .face::after { opacity: 0.25 }
+  .report:not(:hover, :focus-within) .fold,
+  .report:not(:hover, :focus-within) .face::after { transition: 0.25s ease-in 0.2s }
+  @starting-style {
+    .report .fold { transform: rotateX(-84deg) }
+    .report .fold .fold { transform: rotateX(168deg) }
+    .report .fold .fold .fold { transform: rotateX(-168deg) }
+    .report .face::after { opacity: 0.25 }
+    .report .fold .fold > .face::after { opacity: 0.75 }
+    .report .fold .fold .fold > .face::after { opacity: 0.25 }
+  }
+}
 </style>"""
 ss = st.session_state
 
@@ -163,8 +231,7 @@ def start_screen() -> None:
 def manual_inputs() -> tuple[dict, list[str]]:
     symptom = st.text_area("증상", key="symptom", placeholder="외장하드를 바꾸고 열었더니 하이햇이 안 나와요")
     session = st.text_input("세션 파일 경로 (.ptx)", key="session_path").strip()
-    mode = st.radio("입력 방식", ["ptsl", "text"], key="input_mode", horizontal=True, format_func={
-        "ptsl": "Pro Tools에서 읽기 (PTSL)", "text": "Session Info 텍스트"}.get)
+    mode = st.radio("입력 방식", ["ptsl", "text"], key="input_mode", horizontal=True, format_func=MODES.get)
     text_path = None
     if mode == "ptsl":
         st.warning("먼저 Pro Tools에서 세션을 열고, Missing Files 창에서 Skip All을 고르세요. "
@@ -209,16 +276,20 @@ def progress(state):
     if state.snapshot:
         st.caption("꺼진 검사: " + (md(", ".join(_checks_off(state.snapshot))) or "없음"))
     log = st.empty()
-    log.markdown(history(state))
+    log.markdown(numbered(history(state)))
     return log
 
 
-def history(state) -> str:
-    """trace를 번호 목록으로: 한 일, 모델의 이유(회색), 결과."""
+def numbered(rows: list[str]) -> str:
+    return "\n".join(f"{n}. {r}" for n, r in enumerate(rows, 1))
+
+
+def history(state) -> list[str]:
+    """trace를 한 일마다 한 덩어리로: 한 일, 모델의 이유(회색), 결과."""
     try:
         lines = (run_dir(state.wctx) / "trace.jsonl").read_text(encoding="utf-8").splitlines()
     except OSError as e:
-        return f":red[실행 기록을 읽지 못했습니다: {md(e)}]"
+        return [f":red[실행 기록을 읽지 못했습니다: {md(e)}]"]
     rows, call = [], {}
     for d in map(json.loads, lines):
         if d["kind"] == "tool_call":
@@ -228,7 +299,7 @@ def history(state) -> str:
             rows[-1].append(told(tool_outcome, call, d["result"]))
         elif d["kind"] in ("human", "gate", "limit", "error"):
             rows.append([told(app_event, d, call)])
-    return "\n".join(f"{n}. " + "  \n".join(filter(None, r)) for n, r in enumerate(rows, 1))
+    return ["  \n".join(filter(None, r)) for r in rows]
 
 
 class Live(LLM):
@@ -425,7 +496,6 @@ def candidate(c: dict) -> None:
 
 def plan_card(state) -> None:
     plan = state.plan
-    names = {m["item_id"]: m["name"] for m in state.snapshot["missing"]}
     st.markdown(f"## 파일 {len(plan['items'])}개를 복사할까요?")
     st.caption(f"복사 계획 {plan['plan_id']}. 승인하면 세션 파일을 먼저 백업합니다. 원본은 그대로 두고 복사만 합니다.")
     for i in plan["items"]:
@@ -437,7 +507,7 @@ def plan_card(state) -> None:
         plain(f"원본\n{i['source']}\n\n복사할 곳\n{i['dest']}")
         st.caption(f"항목 {i['item_id']} · 해시 {(i['sha256'] or '')[:8]}")
     if plan["excluded"]:
-        st.text("뺀 항목\n" + "\n".join(f"- {e['item_id']}  {names.get(e['item_id'])}: {e['reason']}"
+        st.text("뺀 항목\n" + "\n".join(f"- {e['item_id']}  {names(state).get(e['item_id'])}: {e['reason']}"
                                      for e in plan["excluded"]))
     if state.execution is not None:
         st.warning("이 실행에서는 이미 한 번 복사했습니다. 이 계획을 거절하고 새 실행을 시작하세요.")
@@ -465,17 +535,21 @@ def gate(state, event: str, result: dict) -> dict:
 # ---------------------------------------------------------------- 5. 실행 결과, 재연결, 되돌리기
 
 def result_card(state) -> None:
-    run = state.execution
-    names = {m["item_id"]: m["name"] for m in state.snapshot["missing"]}
-    if state.status == "waiting_relink" and not trashed():
+    if state.status == "waiting_relink":
         relink_card(state)
-    for i, r in run["items"].items():
+    failures(state)
+    undo_button(state, st.container(horizontal=True))
+
+
+def failures(state) -> None:
+    for i, r in state.execution["items"].items():
         if r["result"] != "copied":
             why = r["reason"].removeprefix("backup_failed: ").removeprefix("io_error: ")
-            why = REASONS.get(why, why)
-            st.markdown(f":red[{md(names.get(i))}: 복사하지 못함]  \n{md(why)}")
-    if run["copied"]:
-        undo_card(state, {i: str(names.get(i)) for i, r in run["items"].items() if r["result"] == "copied"})
+            st.markdown(f":red[{md(names(state).get(i))}: 복사하지 못함]  \n{md(REASONS.get(why, why))}")
+
+
+def names(state) -> dict:
+    return {m["item_id"]: m["name"] for m in (state.snapshot or {}).get("missing", [])}
 
 
 def trashed() -> list:
@@ -513,19 +587,109 @@ def relink_card(state) -> None:
     st.rerun()
 
 
-def undo_card(state, copied: dict) -> None:
-    st.subheader("되돌리기", anchor=False)
-    if undone := ss.get("undone"):
-        moved, kept = (", ".join(copied[i] for i in undone[k]) or "없음" for k in ("trashed", "skipped"))
-        st.text(f"휴지통으로 옮김: {moved}\n옮기지 못함 (없거나 내용이 바뀜): {kept}")
-    if not trashed():
-        st.text(f"이 실행이 복사한 파일 {len(copied)}개({', '.join(copied.values())})를 휴지통으로 옮깁니다. 원본은 그대로입니다.")
-        st.markdown(":yellow[Pro Tools가 이 복사본을 쓰고 있으면 파일이 다시 빠진다는 점에 주의하세요.]")
-        if st.button("복사본 되돌리기", key="undo"):
-            ss["undone"] = gate(state, "undo", undo_copies(state))
-            st.rerun()
-    st.text("세션의 연결은 앱이 되돌리지 않습니다. 되돌리려면 백업한 .ptx를 Pro Tools에서 직접 여세요.")
-    plain(str(backup_dir(state.wctx) / Path(state.plan["session"]["path"]).name))
+def undo_button(state, row) -> None:
+    """row에 [복사본 되돌리기]를 놓는다. 세션을 되돌리는 법은 되돌린 뒤에 보인다 (그 전에는 리포트에 있다)."""
+    if not state.execution["copied"]:
+        return
+    if kept := (ss.get("undone") or {}).get("skipped"):
+        left = ", ".join(str(names(state).get(i)) for i in kept)
+        st.markdown(f":yellow[옮기지 못함 (없거나 내용이 바뀜): {md(left)}]")
+    if trashed():
+        st.text("세션도 되돌리려면 백업한 .ptx를 Pro Tools에서 여세요.")
+        plain(str(backup_path(state)))
+        return
+    if row.button("복사본 되돌리기", key="undo"):
+        ss["undone"] = gate(state, "undo", undo_copies(state))
+        st.rerun()
+    st.caption("되돌리면 복사본만 휴지통으로 갑니다. Pro Tools가 쓰고 있으면 파일이 다시 빠진다는 점에 주의하세요."
+               + (" 새 실행을 시작한 뒤에는 되돌릴 수 없습니다." if state.status in ENDED else ""))
+
+
+def backup_path(state) -> Path:
+    return backup_dir(state.wctx) / Path(state.plan["session"]["path"]).name
+
+
+# ---------------------------------------------------------------- 6. 리포트
+
+def report(state, end: str) -> None:
+    """접힌 종이 트랙 시트. 커서를 대거나 손잡이를 누르면 펼쳐진다. report.md는 render_report가 쓴다."""
+    render_report(state)
+    snap, used, limits = state.snapshot, state.counters, state.config["limits"]
+    found = state.report
+    links = {i["item_id"]: i for i in (state.links or {}).get("items", [])}
+    ran = (state.execution or {}).get("items") or {}
+    rows = []
+    for m in (snap or {}).get("missing", []):
+        i = m["item_id"]
+        shape, now = clip(state, i)
+        ok = next((c for c in state.registry.all(i) if c["verdict"] and c["verdict"]["state"] in CONFIRMED), None)
+        basis = (ok or {}).get("verdict", {}).get("basis")
+        sure = "파일 ID 일치" if ok else CLIPS[state.items[i]["state"]][1]
+        if basis:
+            sure = BASIS.get(basis["type"], basis["type"]) + (f" (메모: {basis['note']})" if basis["note"] else "")
+        warned = ", ".join(WARNINGS.get(w, w) for w in state.items[i]["warnings"])
+        seen = f"후보 {state.items[i]['candidate_count']}개" + (f" 중 {ok['folder_id']}/{ok['rel']}" if ok else "")
+        copied = "안 함" if i not in ran else "<span class='bad'>실패</span>" if ran[i]["result"] != "copied" else "복사함"
+        tone = {"on": "good", "warn": "warn", "bad": "bad"}.get(shape, "") if i in links else ""
+        rows.append("<tr>" + "".join(f'<td data-label="{k}"><div>{v}</div></td>' for k, v in (
+            ("트랙", html(m["track"] or "모름")),
+            ("파일", f"<b>{html(m['name'])}</b>{small(seen)}"),
+            ("확인", html(sure) + (small(f"주의: {warned}") if warned else "")),
+            ("복사", "되돌림" if i in trashed() else copied),
+            ("연결", f'<span class="{tone}">{html(now if i in links or i in trashed() else "확인 전")}</span>'
+                   + (small(links[i]["reason"]) if i in links and i not in trashed() else "")))) + "</tr>")
+    table = "<table><thead><tr>" + "".join(f"<th>{h}</th>" for h in ("트랙", "파일", "확인", "복사", "연결")) \
+        + f"</tr></thead><tbody>{''.join(rows)}</tbody></table>" if rows else ""
+
+    def checks(ids) -> str:
+        return ", ".join(f"{CHECKS[c]} ({c})" if c in CHECKS else c for c in ids) or "없음"
+
+    color = {"green": "good", "yellow": "warn", "red": "bad"}.get(COLORS.get(end), "")
+    title = "복사본을 되돌림" if trashed() else _STATUS.get(end, end)
+    result = f'<span class="{"" if trashed() else color}">{html(title)}</span>'
+    top = (f"<div class='head'><b>실행 리포트</b><span>{html(Path(state.config['session_path']).stem)}</span>"
+           f"<span>{state.wctx.run_id}</span>{result}</div>{table}")
+    said = {"확인한 사실": checks(found["facts"]), "의심 원인": checks(found["suspects"]),
+            "미확인": ", ".join(str(names(state).get(x, x)) for x in found["unknown"]) or "없음",
+            "범위 밖": "예" if found["out_of_scope"] else "아니오"} if found else {}
+    say = html(found["summary"]) if found else "에이전트가 결론을 내기 전입니다."
+    middle = f"<p class='say'>{say}</p>" + pairs({
+        **said,
+        "꺼진 검사": (", ".join(_checks_off(snap)) or "없음") if snap else "모름",
+        "얻지 못한 정보": (", ".join(LACKING.get(x, x) for x in snap["unavailable"]) or "없음") if snap else "모름",
+        "입력 방식": MODES.get(state.config["input_mode"], state.config["input_mode"]),
+        "한도에서 쓴 횟수": f"도구 {used['tool_calls']} / {limits['tool_calls']}, "
+                     f"질문 {used['questions']} / {limits['questions']}"})
+    paths = {"세션": state.config["session_path"]}
+    if (state.execution or {}).get("copied"):
+        paths |= {"복사한 곳 (재연결할 때 검색 위치)": recovery_dir(state.wctx), "백업한 세션": backup_path(state)}
+    paths["전체 기록"] = run_dir(state.wctx).absolute() / "trace.jsonl"
+    foot = "표와 횟수는 앱이 기록에서 센 값입니다."
+    if found:
+        foot += " 설명과 사실·의심·미확인·범위 밖은 에이전트가 내린 결론입니다."
+    if links:
+        foot += " \"계획대로 연결\"은 계획한 복사본에 연결됐다는 뜻이고, 원본이라는 증명은 아닙니다."
+        foot += " Pro Tools ID 조건으로 연결됐습니다." if state.links["pro_tools_id_condition"] else ""
+    bottom = pairs(paths, "paths") + f"<p class='foot'>{foot}</p>"
+    st.markdown("<div class='report'><span class='tab' tabindex='0' role='button'>리포트</span><div class='edge'></div>"
+                f"<div class='sheet' tabindex='-1'><div class='fold'><div class='face'>{top}</div>"
+                f"<div class='fold'><div class='face'>{middle}</div>"
+                f"<div class='fold'><div class='face'>{bottom}</div></div></div></div></div></div>",
+                unsafe_allow_html=True)
+
+
+def html(text) -> str:
+    """리포트에 넣는 글: 태그로 해석되지 않게 막고, HTML 덩어리가 끊기지 않게 한 줄로 만든다."""
+    return escape(" ".join(str(text).split()))
+
+
+def small(text: str) -> str:
+    return f"<small>{html(text)}</small>"
+
+
+def pairs(items: dict, kind: str = "") -> str:
+    cells = "".join(f"<div><dt>{k}</dt><dd>{html(v)}</dd></div>" for k, v in items.items())
+    return f'<dl class="{kind}">{cells}</dl>'
 
 
 # ---------------------------------------------------------------- 화면 순서
@@ -536,7 +700,9 @@ def run_screen(state) -> None:
     st.title("복사본을 되돌림" if trashed() else f":{COLORS[end]}[{name}]" if end in COLORS else name, anchor=False)
     st.caption(md(f"{Path(state.config['session_path']).stem} · {state.config['symptom']} · 실행 {state.wctx.run_id}"))
     clips = st.empty()
-    todo, done = st.columns([3, 2], gap="large")  # 왼쪽은 사람이 할 일, 오른쪽은 에이전트가 한 일 (12/13 학생 결정)
+    over = state.status in ENDED or bool(trashed())
+    if not over:  # 왼쪽은 사람이 할 일, 오른쪽은 에이전트가 한 일. 끝난 화면에는 기록을 두지 않는다 (12/13 학생 결정)
+        todo, done = st.columns([3, 2], gap="large")
     if state.status == "running":
         todo.text("사람이 확인할 일이 생기면 이 자리에 나옵니다.")
         with done.container(key="log"):
@@ -546,29 +712,32 @@ def run_screen(state) -> None:
                 if state.items:
                     with clips:
                         tracks(state)
-                log.markdown(history(state))
+                log.markdown(numbered(history(state)))
             with st.spinner("다음 할 일을 정하는 중"):
                 step_until_pause(state, Live(ss["llm"], draw))
         st.rerun()  # 도는 동안 한 번 더 누른 버튼이 다음 질문이나 계획에 쓰이지 않게 새로 그린다
     if state.items:
         with clips:
             tracks(state)
+    if over:
+        ending(state, end)
+        report(state, end)
+        return
     with todo:
         if notice := ss.get("notice"):
             st.error(md(notice))
-        if state.status in ENDED or trashed():
-            ending(state, end)
         if card := {"waiting_human": question_card, "waiting_approval": plan_card}.get(state.status):
             card(state)
         if state.execution is not None:
             result_card(state)
-        report = re.sub(r"(?m)^(#+ )", r"##\1", render_report(state))  # 화면 제목보다 작게
-        (st if state.status in ENDED else st.expander("지금까지의 리포트")).markdown(report)
+        report(state, end)
     with done.container(key="log"):
         progress(state)
 
 
 def ending(state, end: str) -> None:
+    if notice := ss.get("notice"):
+        st.error(md(notice))
     if trashed():
         text = "이 실행이 만든 복사본을 휴지통으로 옮겼습니다. 원본은 그대로입니다."
     elif end == "done":
@@ -577,11 +746,19 @@ def ending(state, end: str) -> None:
     else:
         text = ENDINGS.get(end, "")
     st.text(text)
-    if state.execution is not None and state.execution["copied"] and not trashed():
-        st.caption("새 실행을 시작하면 이 실행의 복사본은 이 화면에서 되돌릴 수 없습니다.")
-    if st.button("새 실행", key="new_run"):
+    if state.trace.error:
+        st.markdown(f":red[실행 기록을 쓰지 못했습니다: {md(state.trace.error)}]")
+    elif state.status in ("limit", "error"):  # 왜 멈췄는지. 되돌린 뒤에는 마지막 줄이 아니다
+        why = [r for r in history(state) if r.startswith(("**한도 도달**", "**오류**", ":red"))]
+        st.markdown("이유: " + "".join(why[-1:]).split("  \n")[-1])
+    if state.execution is not None:
+        failures(state)
+    row = st.container(horizontal=True)
+    if row.button("새 실행", key="new_run"):
         ss.pop("run", None)
         st.rerun()
+    if state.execution is not None:
+        undo_button(state, row)
 
 
 st.set_page_config(page_title="Pro Tools 누락 미디어", layout="wide")
