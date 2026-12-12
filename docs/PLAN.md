@@ -1149,7 +1149,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - DESIGN 8.2절을 `runs/<id>/report.md`에 (`safe_write_run_file`, 멈출 때마다 다시 쓴다). 숫자는 `state.items`에서 계산
   - "재연결 안내"라는 말은 복사된 파일이 하나 이상일 때만 나온다. 백업 실패면 나오지 않는다 (12/11 학생 결정)
 - `final_status(state) -> str`
-  - SPEC F11에 `rejected`·`invalidated`·`not_found`·`error`를 더한다 (12/11 학생 결정, SPEC은 이 세션에서 고치지 않음). 위에서부터 먼저 맞는 것:
+  - SPEC F11에 `rejected`·`invalidated`·`not_found`·`error`를 더한다 (12/11 학생 결정. SPEC F11에는 `link_unconfirmed`까지 5개를 12/13 학생 승인으로 더함). 위에서부터 먼저 맞는 것:
     1. `plan.status`가 `backup_failed`·`invalidated` → 그 값
     2. `state.status`가 `limit`·`error`·`waiting_human`·`waiting_relink` → 그 값
     3. `state.status`가 `waiting_approval` → `plan.status`가 `partially_failed`·`rejected`면 그 값, 아니면 `waiting_approval`
