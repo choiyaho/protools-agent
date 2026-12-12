@@ -66,6 +66,8 @@ def record_answer(state, item_id: str, answer: dict) -> dict:
     unreadable = [a["candidate_id"] for a in given
                   if a["candidate_id"] and "error" in inspect_candidate(state, a["candidate_id"])]
     out = {"item_id": item_id, "item_state": refresh_item(state, item_id), "data": {"answers": given}}
+    if kind == "other" and answer.get("choice"):  # 자유 질문의 답은 모델에만 전달한다. 후보 상태는 바꾸지 않는다
+        out["data"].update(choice=answer["choice"], note=answer.get("note", ""))
     if answer.get("connected"):
         out["connected"] = True
     if answer.get("unknown"):

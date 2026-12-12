@@ -1270,6 +1270,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
    - 가짜 세션(`input_mode: fake`)에서는 실제 Pro Tools에 연결하지 않는다
 6. **리포트:** `report.md`, 연결 확인 결과, 최종 상태
 
+화면에 놓는 순서 (12/13 학생 결정): 질문 카드와 계획을 진행 기록보다 위에 둔다.
+
 **할 일**
 - [ ] 테스트:
   ```python
@@ -2696,6 +2698,66 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - **보완한 것 1개 (학생 지시로 테스트 추가, 12/13):** 고른 후보와 보낸 답의 후보 ID가 같은지 보는 테스트가 없었다. 답까지 보내는 사례(E02·E16·E17)는 후보가 하나뿐이라, 둘째를 골랐는데 첫째가 확정되는 잘못을 잡지 못했다 (틀린 파일이 복사된다). "모두 아니다"가 모든 후보를 deny로 보내는지도 보지 않았다. 후보가 둘인 E06으로 `test_answer_is_the_picked_candidate`를 더해 막았다. 테스트는 15개가 됐고, `app.py`가 없어 `15 failed`. 화면 없이 같은 답을 넣으면 기대값과 같다
   - 작은 구멍: `test_reject`의 `gate` 확인은 루프의 `resume`이 남기는 줄로도 통과한다. `test_undo`의 ".ptx" 확인은 세션 경로만 보여도 통과한다
 결정 (학생): 유지
+
+### Task 16 — 화면: 구현 단계 (2026-12-13)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `app.py` (새 파일), `adapters/fake.py` (`relinked_snapshot`), `tools/human.py` (`other` 답 전달), `docs/PLAN.md` (이 기록)
+- 한 일: 시작 → 질문 → 계획·승인 → 진행 기록 → 실행 결과·재연결·되돌리기 → 리포트 화면을 만들었다. 복사는 `approve` → `execute_plan`, 되돌리기는 `undo_copies`로만 하고 `app.py`는 파일을 쓰지 않는다. Gemini·실제 Pro Tools·`.env`는 쓰지 않았다.
+- 조심할 것을 지킨 방법:
+  - 겹쳐 누르기: Streamlit은 실행 중에 또 누르면 앞 스크립트가 끝나기 전에 새 스크립트를 함께 돌린다 (`runner.fastReruns` 기본값). 화면 전체를 세션마다 하나인 잠금 안에서 그리고, 루프가 끝나면 새로 그려 남은 클릭을 버린다
+  - 후보 ID: 라디오의 값은 순서이고, 답에는 그 순서의 후보 ID를 넣는다. `other`의 `choice`에는 모델이 준 원래 글을 넣는다
+  - 마크다운: 제목(질문·파일 이름)·라디오·경고·표의 글은 기호를 모두 막고, 계획의 경로와 근거는 해석하지 않는 칸(`st.code`·`st.text`)에 보인다
+  - 앞 답: 실행 ID와 질문 ID가 바뀌면 `choice`·`basis`·`note`를 비운다
+- 테스트가 보지 않는 것:
+  - 진행 기록: trace의 도구 호출마다 행동·이유·내용(인자)·오류를 표로 보인다. 사람의 답·승인·실행·한도·오류도 한 줄씩 넣는다. 표 위에 꺼진 검사와 이유를 쓴다
+  - 계획: 항목마다 ID·이름, 원본과 복사할 곳의 절대 경로, 해시 앞 8자, 근거(메모 포함). 뺀 항목은 ID·이름·이유
+  - 한도: 입력칸 3개의 값이 `config["limits"]`에 들어간다. 데모도 같다. 증상·세션·폴더는 `run_config.json` 값을 그대로 쓰고 고칠 수 없다
+  - 거절: `{"kind": "gate", "event": "reject", ...}`를 남기고, 이어서 `resume`이 계획 결과를 `gate`로 한 번 더 남긴다. 승인·실행·되돌리기도 `event`가 `approve`·`execute`·`undo`다
+  - 되돌리기의 백업 위치: `<세션 폴더>/Session File Backups (agent)/<실행 ID>/<세션 이름>.ptx`를 절대 경로로 보인다
+- 가정 (PLAN에 없어 정한 것):
+  - 새 실행은 브라우저를 새로 고쳐 시작한다 (따로 버튼을 두지 않았다). 새로 고치면 진행 중이던 실행은 화면에서 이어 갈 수 없다. 기록과 복사본은 남는다
+  - 복사본을 되돌린 뒤에는 [재연결했어요]를 숨긴다. 없는 복사본에 "계획대로 연결"이 나오는 것을 막는다
+  - 새 Session Info 경로 칸은 다시 읽기가 실패한 뒤에만 나온다
+  - 시작할 때 증상이 비었거나 텍스트 방식인데 Session Info 파일이 없어도 이유를 보이고 시작하지 않는다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_app.py -v` → 15 passed / `.venv/bin/pytest -q` → 159 passed, 1 deselected
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_app.py -v` →
+    ```
+    tests/test_app.py::test_loads PASSED                                     [  6%]
+    tests/test_app.py::test_no_approve_before_plan PASSED                    [ 13%]
+    tests/test_app.py::test_demo_e02 PASSED                                  [ 20%]
+    tests/test_app.py::test_answer_needs_choice_and_basis PASSED             [ 26%]
+    tests/test_app.py::test_answer_is_the_picked_candidate PASSED            [ 33%]
+    tests/test_app.py::test_demo_e06 PASSED                                  [ 40%]
+    tests/test_app.py::test_demo_e17 PASSED                                  [ 46%]
+    tests/test_app.py::test_reject PASSED                                    [ 53%]
+    tests/test_app.py::test_second_plan PASSED                               [ 60%]
+    tests/test_app.py::test_relink_reads_ptsl PASSED                         [ 66%]
+    tests/test_app.py::test_relink_fallback PASSED                           [ 73%]
+    tests/test_app.py::test_undo PASSED                                      [ 80%]
+    tests/test_app.py::test_start_errors PASSED                              [ 86%]
+    tests/test_app.py::test_guides PASSED                                    [ 93%]
+    tests/test_app.py::test_other_questions PASSED                           [100%]
+    ============================== 15 passed in 5.27s ==============================
+    ```
+  - `.venv/bin/pytest -q` →
+    ```
+    ........................................................................ [ 45%]
+    ........................................................................ [ 90%]
+    ...............                                                          [100%]
+    159 passed, 1 deselected in 6.44s
+    ```
+  - `.venv/bin/flake8 --max-line-length 120 app.py adapters tools` → 출력 없음 (통과)
+  - 일회용 점검 (커밋 안 함): 임시 폴더의 데모와 느린 가짜 LLM(규칙 기준선)으로 실제 Streamlit 서버를 띄워 브라우저에서 시작·답·승인·재연결을 겹쳐 눌렀다 → E02는 실행 1개, 승인·복사 1번씩, `done`. E17은 `backup_failed`, 복사본·재연결 안내 없음. 겹친 LLM 호출 0번
+- 질문·승인 카드 강조 (같은 날, 학생이 범위를 고름: 이 두 카드만, 색과 글꼴은 Streamlit 기본):
+  - 실행 화면의 제목을 현재 상태(질문 대기·승인 대기 등)로 바꿨다. 질문·계획 카드를 테두리로 묶어 진행 기록 위에 두었다
+  - 후보는 `폴더 ID/경로`를 제목으로 둘씩 나란히 보인다. 절대 경로는 선택지에 있다. 계획은 원본과 복사할 곳을 나란히 보인다
+  - 승인·거절·답의 처리 코드는 그대로다. 고친 뒤 위의 확인 명령 2개를 다시 실행했다 → 15 passed, 159 passed, 1 deselected
+  - 브라우저에서 가짜 LLM으로 E06의 두 번째 후보(Take_B)를 골랐다 → 계획의 원본이 Take_B, [승인]을 겹쳐 눌러도 승인·복사 1번씩
+- 한계: 이 화면으로 실제 Gemini와 실제 Pro Tools는 써 보지 않았다
+- 커밋 메시지 제안: `feat(app): Task 16 Streamlit 화면 추가`
+내가 확인한 것 (학생):
+결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
 

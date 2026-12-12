@@ -4,8 +4,12 @@
 """
 from __future__ import annotations
 
+import copy
 import json
+import time
 from pathlib import Path
+
+from adapters.sessiontext import kst_iso
 
 
 def load_snapshot(scn_dir: Path) -> dict:
@@ -16,3 +20,15 @@ def load_snapshot(scn_dir: Path) -> dict:
         return {"error": "snapshot_missing", "detail": str(p)}
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
         return {"error": "snapshot_unreadable", "detail": f"{p}: {e}"}
+
+
+def relinked_snapshot(state) -> dict:
+    """사용자가 계획대로 재연결한 것을 흉내 낸 새 스냅샷: 복사에 성공한 항목이 복사본에 연결돼 있다 (PLAN Task 16)."""
+    snap = copy.deepcopy(state.snapshot)
+    dests = {i["item_id"]: i["dest"] for i in state.plan["items"]
+             if state.execution["items"].get(i["item_id"], {}).get("result") == "copied"}
+    snap["online"] += [{"name": m["name"], "path": dests[m["item_id"]], "track": m["track"],
+                        "file_id": m["expected"].get("file_id")} for m in snap["missing"] if m["item_id"] in dests]
+    snap["missing"] = [m for m in snap["missing"] if m["item_id"] not in dests]
+    snap["read_at"] = kst_iso(time.time())
+    return snap
