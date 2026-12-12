@@ -2519,6 +2519,45 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 작은 구멍: 항목이 둘이고 하나만 planned인 경우는 보지 않는다. "하나라도 planned면 done"으로 잘못 구현해도 통과한다. 구현 diff에서 "모든 항목"인지 본다
 결정 (학생): 유지
 
+### Task 15 — `link_unconfirmed` 추가: 구현 단계 (2026-12-13)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `agent/report.py`, `docs/PLAN.md` (이 기록)
+- 한 일: 복사를 실행한 뒤에는 모든 항목이 계획대로 연결됐을 때만 `done`이고, 아니면 `link_unconfirmed`를 돌려준다. 리포트의 이름은 "연결 미확인"이다.
+- "모든 항목이 planned"인지 보는 줄: `agent/report.py:48`의 `all(i["result"] == "planned" for i in state.links["items"])`. 항목이 둘이고 하나만 planned인 경우를 일회용 점검으로 확인했다 (other_file·still_missing·unverifiable × 순서 둘 = 6가지 모두 `link_unconfirmed`, 둘 다 planned면 `done`)
+- 복사하지 않고 끝난 실행: `plan.status`가 `executed`일 때만 보므로 바뀌지 않는다 (plan 없음 → `done`, 못 찾음 → `not_found`, 거절 → `rejected`)
+- 가정: 리포트 코드는 "연결 미확인"을 최종 상태 이름으로만 쓴다. 모델이 쓴 설명이나 미확인 목록에 같은 말이 들어가는 것은 막지 않는다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_verify_report.py -v` → 20 passed / `.venv/bin/pytest -q` → 143 passed, 1 deselected
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_verify_report.py -v` →
+    ```
+    tests/test_verify_report.py::test_planned PASSED                         [  5%]
+    tests/test_verify_report.py::test_other_file PASSED                      [ 10%]
+    tests/test_verify_report.py::test_still_missing PASSED                   [ 15%]
+    tests/test_verify_report.py::test_ambiguous PASSED                       [ 20%]
+    tests/test_verify_report.py::test_stale_text PASSED                      [ 25%]
+    tests/test_verify_report.py::test_other_session PASSED                   [ 30%]
+    tests/test_verify_report.py::test_nfd_dest PASSED                        [ 35%]
+    tests/test_verify_report.py::test_id_condition PASSED                    [ 40%]
+    tests/test_verify_report.py::test_report_counts_from_code PASSED         [ 45%]
+    tests/test_verify_report.py::test_final_status_backup_failed PASSED      [ 50%]
+    tests/test_verify_report.py::test_same_second PASSED                     [ 55%]
+    tests/test_verify_report.py::test_unplanned_item PASSED                  [ 60%]
+    tests/test_verify_report.py::test_file_id_pairing PASSED                 [ 65%]
+    tests/test_verify_report.py::test_no_real_ptsl PASSED                    [ 70%]
+    tests/test_verify_report.py::test_verify_before_execution PASSED         [ 75%]
+    tests/test_verify_report.py::test_relink_guide PASSED                    [ 80%]
+    tests/test_verify_report.py::test_final_status_table PASSED              [ 85%]
+    tests/test_verify_report.py::test_final_status_links PASSED              [ 90%]
+    tests/test_verify_report.py::test_report_any_state PASSED                [ 95%]
+    tests/test_verify_report.py::test_links_in_report PASSED                 [100%]
+    ============================== 20 passed in 0.40s ==============================
+    ```
+  - `.venv/bin/pytest -q` → `143 passed, 1 deselected in 1.65s`
+  - `.venv/bin/flake8 --max-line-length 120 agent` → 출력 없음 (통과)
+- 커밋 메시지 제안: `feat(report): Task 15 link_unconfirmed 최종 상태 추가`
+내가 확인한 것 (학생):
+결정 (학생):
+
 ## 9. 메모 — 영상·README 재료
 
 - 효과적이었던 방법 후보:

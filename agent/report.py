@@ -14,7 +14,7 @@ from tools.plan import CONFIRMED
 _STATUS = {"done": "완료", "hold": "판정 보류", "search_incomplete": "검색 미완료", "not_found": "못 찾음",
            "out_of_scope": "지원 범위 밖", "limit": "한도 도달", "connect_failed": "연결 실패",
            "backup_failed": "백업 실패", "partially_failed": "부분 복사 실패", "rejected": "계획 거절",
-           "invalidated": "승인 뒤 세션이 바뀜", "error": "오류", "waiting_human": "질문 대기",
+           "invalidated": "승인 뒤 세션이 바뀜", "link_unconfirmed": "연결 미확인", "error": "오류", "waiting_human": "질문 대기",
            "waiting_approval": "승인 대기", "waiting_relink": "재연결 대기"}
 _LINK = {"planned": "계획대로 연결", "other_file": "다른 파일에 연결", "still_missing": "여전히 누락",
          "unverifiable": "확인 불가"}
@@ -42,7 +42,12 @@ def final_status(state) -> str:
         return "search_incomplete"
     if states & {"hold", "needs_human", "unsearched"}:
         return "hold"
-    return "not_found" if "not_found" in states else "done"
+    if "not_found" in states:
+        return "not_found"
+    # 복사했으면 모든 항목이 계획대로 연결됐을 때만 완료다 (12/13 학생 결정)
+    if plan == "executed" and not (state.links and all(i["result"] == "planned" for i in state.links["items"])):
+        return "link_unconfirmed"
+    return "done"
 
 
 def _text(value) -> str:
