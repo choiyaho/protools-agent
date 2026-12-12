@@ -187,3 +187,13 @@ def test_c2_ignores_own_versions(state_of):  # 12/11 추가 (Task 12 세션): �
                                 "bit_depth": 24, "channels": 1, "where": "session"}]))
     (Path(st.wctx.session_folder) / "SongM v2.ptx").write_bytes(b"other version")
     assert dispatch(st, "run_check", {"reason": "x", "check": "C2"})["result"] == "none"
+
+
+def test_other_answer(two_cands):  # 12/13 추가 (Task 16): 자유 질문의 답을 모델에 전달하고, 후보 상태는 바꾸지 않는다
+    for c in ("C001", "C002"):
+        dispatch(two_cands, "inspect_candidate", {"reason": "x", "candidate_id": c})
+    before = states(two_cands), two_cands.items["M001"]["state"]
+    ask(two_cands, kind="other")
+    r = record_answer(two_cands, "M001", {"choice": "베이스", "note": "2절부터"})
+    assert (r["data"]["choice"], r["data"]["note"]) == ("베이스", "2절부터")
+    assert (states(two_cands), two_cands.items["M001"]["state"]) == before and two_cands.answers == []

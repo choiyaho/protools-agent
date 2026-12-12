@@ -85,7 +85,7 @@
 | 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 완료 |
 | 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 완료 |
 | 15 | 연결 확인·리포트 | Claude | 12/14 | Task 15 테스트 통과 | 완료 |
-| 16 | 화면 | Claude + 학생 | 12/14–15 | 데모 E02·E06·E17을 직접 완주 | 대기 |
+| 16 | 화면 | Claude + 학생 | 12/14–15 | 데모 E02·E06·E17을 직접 완주 | 확인 대기 |
 | 17 | 평가 | Claude + 학생 | 12/15–16 | AC1–AC4 표 + 실패 trace 경로 | 대기 |
 | 18 | 실제 세션 시연 (AC5) | **학생** | 12/17 | 흐름 1–7 녹화 | 대기 |
 | 19 | README·영상·제출 | **학생** | 12/18–20 | LMS 제출 (목표 12/19) | 대기 |
@@ -1227,10 +1227,38 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
 **파일**
 - 만들기: `app.py`
-- 테스트: `tests/test_app.py`
+- 고치기 (12/13 학생 결정):
+  - `adapters/fake.py`: `relinked_snapshot(state) -> dict`. 처음 스냅샷을 복사해, 복사에 성공한 항목을 목적지에 연결된 online으로 옮기고 `read_at`을 지금으로 한다. 파일을 쓰지 않는다. 화면의 데모와 Task 17 평가가 같이 쓴다
+  - `tools/human.py`: `kind`가 `other`인 질문의 답 `{"choice": str, "note": str}`를 결과의 `data`에 넣어 모델에 전달한다. 후보의 상태는 바꾸지 않는다
+- 테스트: `tests/test_app.py`, `tests/test_tools.py` (1개 추가)
+
+**이름 (테스트와 구현이 같이 쓴다)**
+- `st.session_state["run"]` = `RunState`, `st.session_state["llm"]` = `LLM`. 시작하기 전에는 `"run"`이 없다
+- 위젯 key: `demo`(selectbox, 첫 값 "직접 입력", 나머지는 `demo/out`의 사례 이름), `symptom`, `session_path`, `input_mode`(`ptsl`·`text`), `session_text_path`, `folders`, `limit_tool_calls`, `limit_questions`, `limit_seconds`, `start`, `choice`(radio), `basis`(radio, 값은 `listen`·`memory`·`unique_id`), `note`, `answer`, `approve`, `reject`, `kept_default`(radio), `new_text_path`, `relinked`, `undo`
+- 버튼 이름: 시작, 답 보내기, 승인, 거절, 재연결했어요, 복사본 되돌리기
+- `app.py`는 `from adapters.ptsl import read_via_ptsl`, `from adapters.audiofile import preview_bytes`로 가져온다 (테스트가 원래 모듈을 바꿔 끼운다. `app.py`는 실행할 때마다 다시 import한다)
+
+**학생 결정 (12/13)**
+1. 경로: `runs`와 `demo/out`은 현재 폴더 기준 상대 경로. 저장소 루트에서 실행한다
+2. LLM: [시작]을 누를 때 `agent.llm.RealLLM.from_env()`로 만든다. 실패하면 이유를 보여 주고 시작하지 않는다. 화면에 테스트용 선택지를 만들지 않는다
+3. Session Info는 파일 올리기가 아니라 경로 입력이다. `app.py`는 파일을 쓰지 않는다 (`test_no_other_module_writes`가 `app.py`도 본다)
+4. 허용 폴더는 한 줄에 하나씩 적는 입력칸. 위에서부터 F1, F2…. 세션 파일이 없거나 `.ptx`가 아니거나 허용 폴더가 비어 있으면 이유를 보여 주고 시작하지 않는다. 지금 없는 폴더는 경고만 한다 (나중에 연결할 드라이브일 수 있다)
+5. 질문 카드 (질문과 선택지는 모델이 쓴 글이므로 마크다운으로 해석하지 않는다. 처음에는 아무것도 골라 두지 않는다)
+   - `confirm_candidate`: 선택지는 앱이 만든다. 후보마다 하나(폴더 경로 + 상대 경로) / 모두 아니다 / 모름. 후보마다 미리듣기, `b""`면 "미리듣기 불가". 후보를 고르면 근거도 골라야 [답 보내기]를 누를 수 있다. 답: 후보 → `{"answers": [{"candidate_id", "verdict": "confirm", "basis", "note"}]}`, 모두 아니다 → `listen`의 모든 후보를 deny(`basis` None), 모름 → `{"unknown": True}`
+   - `connect_drive`: 연결했다 → `{"connected": True}`, 연결할 수 없다 → `{"unknown": True}`
+   - `other`: 모델이 준 `options` + 모름 → `{"choice", "note"}` 또는 `{"unknown": True}`
+6. 승인: `approve`가 ok면 바로 `execute_plan`. 그 뒤 `state.status`가 `waiting_relink`가 아니면 `resume(plan_outcome)`. 거절은 `approve(False)` → `resume(plan_outcome)`. 승인·실행·되돌리기는 trace에 kind `gate`로 남긴다
+7. 두 번째 계획: `state.execution`이 이미 있으면 [승인] 대신 "새 실행을 시작하세요". [거절]은 남긴다
+8. 재연결: "기본 조건을 유지했나요?"(예/아니오, 처음에는 고르지 않음)를 골라야 [재연결했어요]를 누를 수 있다. `snapshot`을 None으로 넘기지 않는다
+   - `input_mode`가 `fake`: `relinked_snapshot`을 쓰고 "데모: 재연결을 흉내 냄"이라고 표시. `read_via_ptsl`을 부르지 않는다
+   - `ptsl`·`text`: `read_via_ptsl`로 읽어 `resume(relinked)`에 넘긴다. 오류면 이유를 보여 주고 `waiting_relink`에 그대로 있는다. 다시 누르거나 새 Session Info 경로를 넣고 누를 수 있다. 경로를 넣었고 PTSL이 실패하면 `read_snapshot`(`input_mode: text`)의 결과를 넘긴다
+9. 되돌리기: 파일(복사본을 휴지통으로)과 세션 연결(백업한 `.ptx`를 사람이 연다)을 나눠 쓴다. "Pro Tools가 이 복사본을 쓰고 있으면 다시 빠진다"는 주의를 붙인다
+10. 진행 기록은 루프가 멈춘 뒤에 보인다. 도는 동안에는 진행 중 표시만
+11. 리포트는 `render_report(state)`가 돌려준 글을 보여 준다
+12. 안내: 시작 화면에 "파일·폴더·트랙 이름이 Google Gemini로 전송된다". `ptsl`이면 "Missing Files 창에서 Skip All", `text`면 "UTF-8 형식, 시간 단위 Samples"
 
 **화면 순서** (상태를 바꾸는 것은 대괄호 버튼뿐, `RunState`는 `st.session_state`에)
-1. **시작:** 증상, 세션 경로 또는 데모 사례(`demo/out/*`), 입력 방식, Session Info 파일, 허용 폴더 목록(추가·삭제), 한도 → **[시작]**
+1. **시작:** 증상, 세션 경로 또는 데모 사례(`demo/out/*`), 입력 방식, Session Info 경로, 허용 폴더(한 줄에 하나), 한도 → **[시작]**
 2. **진행 기록:** 도구와 이유 (trace 요약), 꺼진 검사
 3. **질문 카드:** 질문, 선택지, 미리듣기(`st.audio(preview_bytes(…))`), 근거 종류(재연결 창 Unique ID / 미리듣기 / 기억), 메모 → **[답 보내기]** → `resume(answer)`
 4. **계획:** 넣은 항목(절대 경로·해시 앞 8자·근거), 뺀 항목(이유) → **[승인]** / **[거절]** → `approve` → `execute_plan` 또는 `resume(plan_outcome)`
@@ -1238,7 +1266,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 5. **실행 결과:** 항목별 결과, 백업 위치, (Task 2에서 대화상자가 떴다면) "Missing Files가 뜨면 Skip All", 재연결 안내(검색 위치 = 복구 폴더, 조건 = 기본값 유지)
    - **[복사본 되돌리기]**
    - **[재연결했어요]** + "기본 조건을 유지했나요?" → `resume(relinked)`
-   - 텍스트 모드 (12/13 학생 결정): 화면이 먼저 `read_via_ptsl`로 읽어 `snapshot`으로 넘긴다. 오류면 이유를 보여 주고 새 Session Info 파일을 받는다. 텍스트에는 내보낸 시각이 없어 결과는 "확인 불가", 최종 상태는 `link_unconfirmed`다
+   - 텍스트 모드 (12/13 학생 결정): 화면이 먼저 `read_via_ptsl`로 읽어 `snapshot`으로 넘긴다. 오류면 이유를 보여 주고 새 Session Info 경로를 받는다. 텍스트에는 내보낸 시각이 없어 결과는 "확인 불가", 최종 상태는 `link_unconfirmed`다
    - 가짜 세션(`input_mode: fake`)에서는 실제 Pro Tools에 연결하지 않는다
 6. **리포트:** `report.md`, 연결 확인 결과, 최종 상태
 
@@ -1246,15 +1274,32 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - [ ] 테스트:
   ```python
   def test_loads():
-      at = AppTest.from_file("app.py").run()
+      at = AppTest.from_file(APP, default_timeout=30).run()  # 저장소 app.py의 절대 경로 (테스트가 tmp_path에서 돈다)
       assert not at.exception
 
   def test_no_approve_before_plan():
-      at = AppTest.from_file("app.py").run()
-      assert "승인" not in [b.label for b in at.button]
+      at = AppTest.from_file(APP, default_timeout=30).run()
+      assert not at.exception and "승인" not in [b.label for b in at.button]
+
+  # 12/13 추가 (학생 결정)
+  def test_demo_e02(ptsl_calls):  # 시작 → 미리듣기 근거로 답 → 승인 → 재연결했어요 → done. 실제 PTSL을 부르지 않는다
+  def test_answer_needs_choice_and_basis():  # 후보만 고르면 [답 보내기] 비활성. 모두 아니다·모름은 근거 없이
+  def test_demo_e06(monkeypatch):  # 미리듣기 2개, b""면 "미리듣기 불가". 모름 → hold, [승인] 없음
+  def test_demo_e17():  # backup_failed, [재연결했어요]·"재연결 안내"·복사본 없음
+  def test_reject():  # rejected, 세션 폴더 그대로
+  def test_second_plan():  # execution이 있으면 [승인] 대신 "새 실행을 시작하세요"
+  def test_relink_reads_ptsl(monkeypatch):  # read_via_ptsl 한 번 → relink_snapshot
+  def test_relink_fallback(monkeypatch):  # E16: PTSL 오류 → waiting_relink 유지 → 새 텍스트 경로 → link_unconfirmed
+  def test_undo(trashed):  # 복사본만 휴지통으로, 원본 그대로, trace에 gate
+  def test_start_errors(tmp_path, monkeypatch):  # 이유 4가지 → 시작 안 함. 없는 폴더는 경고만 하고 시작
+  def test_guides():  # 안내 3가지
+  def test_other_questions(monkeypatch):  # connect_drive·other의 답이 도구 결과에. 모델의 글은 마크다운으로 해석하지 않는다
+
+  # tests/test_tools.py
+  def test_other_answer(two_cands):  # other의 choice·note가 data에, 상태는 그대로
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_app.py -v` → 2 passed / `streamlit run app.py` → 브라우저에서 아래 직접 확인
+- [ ] 확인: `pytest tests/test_app.py -v` → 14 passed / `pytest -q` → 158 passed, 1 deselected / `streamlit run app.py` → 브라우저에서 아래 직접 확인
 - [ ] 학생 직접 확인 (스크린샷은 영상 재료)
   - 데모 E02: 질문 → 승인 → 실행 → 재연결했어요
   - E06: 보류
@@ -2620,6 +2665,32 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 커밋 메시지 제안: `docs(plan): Task 15 E02 시험 기록, 도구 호출 한도 40회 확정`
 내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/13) 학생: SPEC F1 수정과 D1–D6 trace 모으기를 지시, 커밋 `ed41f93`·`acd443a`·push
 결정 (학생): 도구 호출 한도 40회
+
+### Task 16 — 화면: 테스트 단계 (2026-12-13)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_app.py` (새 파일, 테스트 14개), `tests/test_tools.py` (1개 추가), `docs/PLAN.md` (1절 상태, Task 16 파일 목록·이름·학생 결정·테스트 목록·확인 개수 2 → 14, 이 기록)
+- 한 일: AppTest로 버튼을 누르며 데모 세션을 끝까지 돌리는 테스트를 썼다. LLM은 규칙 기준선으로, Pro Tools 연결과 휴지통은 가짜로 바꾸고, 모두 임시 폴더에서 돈다. 구현 코드는 만들거나 고치지 않았고, Gemini·Pro Tools·`.env`를 쓰지 않았다.
+- 가정 (학생 검토 필요):
+  - `basis`의 값은 `listen`·`memory`·`unique_id`다 (화면에 보이는 글은 자유). 다른 라디오는 보이는 글로 고른다
+  - `app.py`는 `preview_bytes`도 `adapters.audiofile`에서 가져온다 ("미리듣기 불가"를 시험하려고 바꿔 끼운다)
+  - 없는 폴더 경고에는 그 폴더의 경로가 들어 있다
+  - 지시보다 조금 더 본 것: E06에서 미리듣기 2개와 "미리듣기 불가", "기본 조건"을 고르기 전 [재연결했어요] 비활성, 없는 폴더는 경고만 하고 시작, 직접 입력한 폴더가 F1·F2가 되는지, 앞 질문의 선택이 다음 질문에 남지 않는지, 모델이 쓴 링크·굵은 글씨가 해석되지 않는지
+- 구현 세션이 조심할 것:
+  - 라디오의 이름과 선택지는 Streamlit이 늘 마크다운으로 해석한다. 기호를 막되, 답의 `choice`에는 모델이 준 원래 글을 넣는다. 파일 이름도 데이터이므로 같이 막는다
+  - 질문마다 `choice`·`basis` key가 같아서 앞 질문의 선택이 남을 수 있다. 질문이 바뀌면 비운다
+- 한계: 진행 기록(도구와 이유)·계획 표의 내용·한도 입력칸·진행 중 표시는 보지 않는다. 실제 Gemini·Pro Tools·브라우저에서의 모습은 학생 직접 확인으로 본다
+- 확인 방법과 기대 결과: 구현 세션 뒤 `.venv/bin/pytest tests/test_app.py -v` → 14 passed, `.venv/bin/pytest -q` → 158 passed, 1 deselected
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_app.py -v` → 14개 모두 `FileNotFoundError: AppTest script not found at …/app.py`, `14 failed`
+  - `.venv/bin/pytest -q --ignore=tests/test_app.py` →
+    ```
+    FAILED tests/test_tools.py::test_other_answer - KeyError: 'choice'
+    1 failed, 143 passed, 1 deselected
+    ```
+  - 일회용 점검 (scratchpad): 화면 없이 같은 순서로 돌리면 E02 done·E06 hold·E17 backup_failed·E16 link_unconfirmed·거절 rejected·없는 폴더 connect_drive 질문 (기대값과 같음). 라디오를 보이는 글로 고르는 도우미는 작은 Streamlit 예제로 확인했다. `app.py`가 없어 테스트 전체를 통과시켜 본 것은 아니다
+- 커밋 메시지 제안: `test(app): Task 16 화면 테스트 추가`
+내가 확인한 것 (학생):
+결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
 
