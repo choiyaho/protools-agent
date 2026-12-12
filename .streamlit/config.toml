@@ -1,10 +1,12 @@
-# 화면 모양 (12/13 학생 결정): Pro Tools 창 옆에 두는 중립 회색. 색은 상태(완료·주의·오류)에만 쓴다.
+# 화면 모양 (12/13 학생 결정): Pro Tools 창 옆에 두는 중립 회색. 파랑은 사람이 할 일과 고른 것, 초록·노랑·빨강은 결과(완료·주의·오류)에만 쓴다.
 [client]
 toolbarMode = "minimal"  # Deploy 버튼과 개발자 메뉴를 숨긴다
 
 [theme]
 base = "dark"
-primaryColor = "#dfe2e5"
+primaryColor = "#7db7f0"
+blueColor = "#7db7f0"
+blueTextColor = "#7db7f0"
 backgroundColor = "#232527"
 secondaryBackgroundColor = "#2f3235"
 textColor = "#e6e8ea"
@@ -24,7 +26,7 @@ codeBackgroundColor = "#1b1d1f"
 font = "-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
 codeFont = "ui-monospace, 'SF Mono', Menlo, monospace"
 codeFontSize = "0.8125rem"
-headingFontSizes = ["1.75rem", "1.375rem", "1.125rem", "1rem", "1rem", "1rem"]
+headingFontSizes = ["2.125rem", "1.5rem", "1.125rem", "1rem", "1rem", "1rem"]
 headingFontWeights = [700, 600, 600, 600, 600, 600]
 baseRadius = "4px"
 paddingTop = "2.5rem"

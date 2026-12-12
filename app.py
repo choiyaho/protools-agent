@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+from html import escape
 from pathlib import Path
 
 import streamlit as st
@@ -15,7 +16,7 @@ from adapters import read_snapshot
 from adapters.audiofile import preview_bytes
 from adapters.fake import relinked_snapshot
 from adapters.ptsl import read_via_ptsl
-from agent.llm import RealLLM
+from agent.llm import LLM, RealLLM
 from agent.loop import resume, start_run, step_until_pause
 from agent.report import _LINK, _STATUS, _checks_off, final_status, render_report
 from safety.execute import approve, execute_plan, undo_copies
@@ -34,11 +35,19 @@ VERDICTS = {"condition_match": "조건이 맞음", "identity": "파일 ID 일치
 STEPS = {"read_session": "세션 읽기", "list_candidates": "후보 목록 보기", "ask_human": "사용자에게 질문",
          "propose_plan": "복사 계획 만들기", "verify_links": "연결 확인", "finish": "마무리"}
 GATES = {"approve": "승인", "execute": "복사", "reject": "거절", "undo": "되돌리기"}
-REASONS = {"source_changed": "승인한 뒤 원본이 바뀜", "ptx_changed": "승인한 뒤 세션 파일이 바뀜"}
+REASONS = {"source_changed": "승인한 뒤 원본이 바뀜", "ptx_changed": "승인한 뒤 세션 파일이 바뀜",
+           "exists": "같은 이름의 파일이 이미 있음", "hash_mismatch": "복사본의 내용이 원본과 다름"}
+CLIPS = {  # 빠진 항목의 상태 → 클립의 모양(STYLE의 class)과 글
+    "unsearched": ("", "빠짐"), "needs_human": ("ask", "확인 필요"), "hold": ("warn", "판정 보류"),
+    "not_found": ("warn", "찾지 못함"), "search_incomplete": ("warn", "검색 미완료"),
+    "identity": ("found", "파일 ID 일치"), "human_confirmed": ("found", "원래 녹음으로 확인함")}
+TITLES = {"running": "에이전트가 조사하고 있습니다", "waiting_human": "답이 필요합니다", "waiting_approval": "승인이 필요합니다",
+          "waiting_relink": "재연결이 필요합니다"}
 ENDED = ("finished", "limit", "error")
-COLORS = {"done": "green", **dict.fromkeys(("hold", "search_incomplete", "not_found", "out_of_scope", "limit",
-                                           "link_unconfirmed"), "yellow"),
-          **dict.fromkeys(("connect_failed", "backup_failed", "partially_failed", "invalidated", "error"), "red")}
+COLORS = {  # 파랑은 사람 차례, 나머지는 결과
+    "done": "green", **dict.fromkeys(("waiting_human", "waiting_approval", "waiting_relink"), "blue"),
+    **dict.fromkeys(("hold", "search_incomplete", "not_found", "out_of_scope", "limit", "link_unconfirmed"), "yellow"),
+    **dict.fromkeys(("connect_failed", "backup_failed", "partially_failed", "invalidated", "error"), "red")}
 ENDINGS = {  # 무슨 일이 있었고 다음에 무엇을 할지. done은 ending()이 만든다
     "hold": "원래 녹음을 확정하지 못한 파일이 있습니다. 확정하지 못한 파일은 복사하지 않았습니다.",
     "search_incomplete": "검색하지 못한 폴더가 있어 결론을 내리지 않았습니다. 드라이브 연결과 폴더 권한을 확인하고 다시 실행하세요.",
@@ -51,15 +60,44 @@ ENDINGS = {  # 무슨 일이 있었고 다음에 무엇을 할지. done은 endin
     "rejected": "계획을 거절했습니다. 이 계획의 파일은 복사하지 않았습니다.",
     "invalidated": "승인한 뒤 세션 파일이 바뀌어 아무것도 복사하지 않았습니다. 세션을 저장했다면 다시 실행하세요.",
     "link_unconfirmed": "복사는 했지만 계획대로 연결됐는지 확인하지 못했습니다. 리포트의 연결 확인 결과를 보세요.",
-    "error": "오류로 멈췄습니다. 이유는 진행 기록의 마지막에 있습니다."}
+    "error": "오류로 멈췄습니다. 이유는 \"에이전트가 한 일\"의 마지막 줄에 있습니다."}
 # config.toml로 정할 수 없는 것만: 밝은 주 버튼과 고른 라디오 안의 색(Streamlit은 흰색으로 고정), 한글을 낱말 중간에서 끊지 않기,
-# 리포트의 넓은 표가 옆 칸을 덮지 않기
+# 리포트의 넓은 표가 옆 칸을 덮지 않기, 에이전트가 도는 동안 앞 화면의 입력칸과 버튼을 남기지 않기, 진행 기록의 작은 글, 트랙의 클립
 STYLE = """<style>
 [data-testid=stBaseButton-primary]:not(:disabled) { color: #1b1d1f }
 [data-testid=stRadioOption][data-selected] > div > div > div { background: #1b1d1f }
+[data-testid=stMain] { font-variant-numeric: tabular-nums }
+[data-testid=stMain] ::selection { background: #7db7f0; color: #1b1d1f }
 [data-testid=stMain] :is(h1, h2, h3, h4, p, li, th, td, span) { word-break: keep-all; overflow-wrap: break-word }
+[data-testid=stMain] :is(h1, h2, h3, h4) { text-wrap: balance }
+[data-testid=stMain] :is(p, li) { text-wrap: pretty }
 [data-testid=stMarkdownContainer] table { display: block; overflow-x: auto }
 [data-testid=stMarkdownContainer] td:last-child { overflow-wrap: anywhere; min-width: 10em }
+[data-testid=stMain]:has(.st-key-log [data-testid=stSpinner])
+  :is([data-stale=true], [data-testid=stLayoutWrapper]:not(:has([data-stale=false]))) { display: none }
+.st-key-log { background: #1b1d1f; border-radius: 4px; padding: 1.25rem }
+.st-key-log li { font-size: 0.875rem; line-height: 1.6; margin-bottom: 0.75rem }
+.st-key-log li:last-child { animation: appear 0.25s ease-out }
+[data-testid=stHtml] ul.tracks { display: grid; gap: 2px; margin: 0; padding: 0; max-height: 15.5rem; overflow-y: auto }
+[data-testid=stHtml] ul.tracks li { display: grid; grid-template-columns: 7rem 1fr; margin: 0; padding: 0;
+  background: #1b1d1f; list-style: none }
+.tracks .track { padding: 0.875rem 0.75rem; background: #2f3235; overflow-wrap: anywhere }
+.clip, .clip .back { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem;
+  padding: 0.5rem 0.75rem; border: 1px dashed #a3a9af; border-radius: 2px }
+.clip { position: relative; margin: 4px; color: #a3a9af }
+.clip b { color: #e6e8ea; font-weight: 600; overflow-wrap: anywhere }
+.clip.ask { border-color: #7db7f0; color: #7db7f0 }
+.clip.now { border-style: solid; background: #26374a }
+.clip.found { border-style: solid }
+.clip:is(.copied, .on) { border-color: #4a4f54; border-style: solid; background: #4a4f54; color: #e6e8ea }
+.clip.warn { border-color: #dfbd62; color: #dfbd62 }
+.clip.bad { border-color: #f0877e; color: #f0877e }
+.clip .back { position: absolute; inset: -1px; border: 1px solid #7cc796; background: #7cc796; color: #1b1d1f;
+  animation: relink 0.8s cubic-bezier(0.22, 1, 0.36, 1) }
+.clip .back b { color: inherit }
+@keyframes relink { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
+@keyframes appear { from { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .clip .back { animation: appear 0.2s ease-out } }
 </style>"""
 ss = st.session_state
 
@@ -86,8 +124,9 @@ def fresh(tag: tuple, **values) -> None:
 
 def start_screen() -> None:
     st.title("Pro Tools 누락 미디어 진단·복구 준비", anchor=False)
+    st.text("빠진 파일을 찾아 확인받고, 승인한 파일만 세션 폴더로 복사합니다. 재연결은 Pro Tools에서 직접 합니다.")
     demos = {p.parent.name: p for p in sorted(Path("demo/out").glob("*/run_config.json"))}
-    demo = st.selectbox("데모 사례", [MANUAL, *demos], key="demo")
+    demo = st.selectbox("진단할 세션", [MANUAL, *demos], key="demo", format_func=lambda x: x if x == MANUAL else f"데모 {x}")
     errors, config = [], {}
     if demo == MANUAL:
         config, errors = manual_inputs()
@@ -164,25 +203,72 @@ def full(path: str) -> str:
 
 # ---------------------------------------------------------------- 2. 진행 기록
 
-def progress(state) -> None:
+def progress(state):
+    """기록을 그리고, 도는 동안 다시 그릴 자리를 돌려준다."""
     st.subheader("에이전트가 한 일", anchor=False)
     if state.snapshot:
         st.caption("꺼진 검사: " + (md(", ".join(_checks_off(state.snapshot))) or "없음"))
+    log = st.empty()
+    log.markdown(history(state))
+    return log
+
+
+def history(state) -> str:
+    """trace를 번호 목록으로: 한 일, 모델의 이유(회색), 결과."""
     try:
         lines = (run_dir(state.wctx) / "trace.jsonl").read_text(encoding="utf-8").splitlines()
     except OSError as e:
-        st.error(md(f"실행 기록을 읽지 못했습니다: {e}"))
-        return
+        return f":red[실행 기록을 읽지 못했습니다: {md(e)}]"
     rows, call = [], {}
     for d in map(json.loads, lines):
         if d["kind"] == "tool_call":
-            call = d
-            rows.append([f"**{md(step_name(d['tool'], d['args']))}** :gray[{md(d['tool'])}]", md(d["reason"] or "")])
+            call, why = d, md(d["reason"] or "")
+            rows.append([f"**{md(step_name(d['tool'], d['args']))}** :gray[{md(d['tool'])}]", why and f":gray[{why}]"])
         elif d["kind"] == "tool_result":
             rows[-1].append(told(tool_outcome, call, d["result"]))
         elif d["kind"] in ("human", "gate", "limit", "error"):
             rows.append([told(app_event, d, call)])
-    st.markdown("\n".join(f"{n}. " + "  \n".join(filter(None, r)) for n, r in enumerate(rows, 1)))
+    return "\n".join(f"{n}. " + "  \n".join(filter(None, r)) for n, r in enumerate(rows, 1))
+
+
+class Live(LLM):
+    """모델에 묻기 직전마다 그때까지 한 일을 화면에 그린다. 루프와 기록은 바꾸지 않는다."""
+
+    def __init__(self, llm, draw):
+        self.llm, self.draw = llm, draw
+
+    def chat(self, messages: list[dict], tools: list[dict]) -> dict:
+        self.draw()
+        return self.llm.chat(messages, tools)
+
+
+def tracks(state) -> None:
+    """빠진 파일을 트랙 위의 클립으로 보인다. 점선은 빠짐, 회색은 복사함, 초록은 계획대로 연결됨."""
+    asked = state.pending["item_id"] if state.status == "waiting_human" else None
+    rows = []
+    for m in sorted(state.snapshot["missing"], key=lambda m: m["item_id"] != asked):  # 지금 묻는 항목을 맨 위에
+        shape, text = clip(state, m["item_id"])
+        if m["item_id"] == asked and shape == "ask":
+            shape, text = "ask now", "지금 확인할 파일"
+        inside = f"<b>{escape(m['name'])}</b><span>{text}</span>"
+        back = f'<div class="back" aria-hidden="true">{inside}</div>' if shape == "on" else ""
+        rows.append(f'<li><span class="track">{escape(m["track"] or "트랙 모름")}</span>'
+                    f'<div class="clip {shape}">{inside}{back}</div></li>')
+    scroll = ' tabindex="0"' if len(rows) > 5 else ""  # 넘치면 키보드로도 내릴 수 있게
+    st.html(f'<ul class="tracks" aria-label="빠진 파일 {len(rows)}개"{scroll}>{"".join(rows)}</ul>')
+
+
+def clip(state, item_id: str) -> tuple[str, str]:
+    """항목의 지금 모양과 글. 나중 단계의 결과가 앞 단계를 덮는다."""
+    link = next((i["result"] for i in (state.links or {}).get("items", []) if i["item_id"] == item_id), None)
+    run = ((state.execution or {}).get("items") or {}).get(item_id)
+    if item_id in trashed():
+        return "", "복사본을 되돌림"
+    if link:
+        return "on" if link == "planned" else "warn", _LINK[link]
+    if run:
+        return ("copied", "복사함, 재연결 전") if run["result"] == "copied" else ("bad", "복사하지 못함")
+    return CLIPS[state.items[item_id]["state"]]
 
 
 def told(sentence, *args) -> str:
@@ -275,7 +361,7 @@ def question_card(state) -> None:
     item = next((m for m in state.snapshot["missing"] if m["item_id"] == q["item_id"]), {})
     total = state.items[q["item_id"]]["candidate_count"]
     asked = len(set(q["listen"]))
-    st.markdown(f"## {md(q['question'])}")
+    st.markdown("## " + re.sub(r"(?<=\))(?=[가-힣])", "\u2060", md(q["question"])))  # "(파일)의"를 조사 앞에서 끊지 않게
     st.caption(md(f"빠진 파일 {item.get('name')} · 트랙 {item.get('track') or '모름'}"
                   + (f" · 찾은 후보 {total}개 중 {asked}개" if 0 < asked < total else "")))
     cands = []
@@ -294,11 +380,12 @@ def question_card(state) -> None:
     else:
         labels = [*(o for o in q["options"] if o.strip() != UNKNOWN), UNKNOWN]
     # 값은 순서다: 같은 글의 선택지가 있어도 섞이지 않고, 답에는 원래 글과 후보 ID를 쓴다
-    n = st.radio("답", range(len(labels)), index=None, key="choice", format_func=lambda i: md(labels[i]))
+    ask = "원래 녹음을 골라 주세요" if cands else "답"
+    n = st.radio(ask, range(len(labels)), index=None, key="choice", format_func=lambda i: md(labels[i]))
     picked = cands[n] if n is not None and n < len(cands) else None
     basis, note = None, ""
     if picked:
-        basis = st.radio("근거", list(BASIS), index=None, key="basis", format_func=BASIS.get)
+        basis = st.radio("어떻게 확인했나요?", list(BASIS), index=None, key="basis", format_func=BASIS.get)
     if picked or (q["kind"] == "other" and n is not None and labels[n] != UNKNOWN):
         note = st.text_input("메모 (선택)", key="note")
     ready = n is not None and (picked is None or basis is not None)
@@ -384,10 +471,11 @@ def result_card(state) -> None:
         relink_card(state)
     for i, r in run["items"].items():
         if r["result"] != "copied":
-            why = REASONS.get(r["reason"], r["reason"].removeprefix("backup_failed: "))
+            why = r["reason"].removeprefix("backup_failed: ").removeprefix("io_error: ")
+            why = REASONS.get(why, why)
             st.markdown(f":red[{md(names.get(i))}: 복사하지 못함]  \n{md(why)}")
     if run["copied"]:
-        undo_card(state, [names.get(i) for i, r in run["items"].items() if r["result"] == "copied"])
+        undo_card(state, {i: str(names.get(i)) for i, r in run["items"].items() if r["result"] == "copied"})
 
 
 def trashed() -> list:
@@ -403,7 +491,7 @@ def relink_card(state) -> None:
     plain(str(recovery_dir(state.wctx)))
     if fake:
         st.caption("데모: 재연결을 흉내 냄 (실제 Pro Tools에 연결하지 않습니다)")
-    kept = st.radio("기본 조건을 유지했나요?", ["예", "아니오"], index=None, key="kept_default", horizontal=True)
+    kept = st.radio("검색 조건을 기본값 그대로 두었나요?", ["예", "아니오"], index=None, key="kept_default", horizontal=True)
     new_text = ""
     if error := ss.get("relink_error"):
         st.error(md(f"세션을 다시 읽지 못했습니다: {error}"))
@@ -425,13 +513,13 @@ def relink_card(state) -> None:
     st.rerun()
 
 
-def undo_card(state, copied: list) -> None:
+def undo_card(state, copied: dict) -> None:
     st.subheader("되돌리기", anchor=False)
     if undone := ss.get("undone"):
-        st.text(f"휴지통으로 옮김: {', '.join(undone['trashed']) or '없음'}\n"
-                f"옮기지 못함 (없거나 내용이 바뀜): {', '.join(undone['skipped']) or '없음'}")
+        moved, kept = (", ".join(copied[i] for i in undone[k]) or "없음" for k in ("trashed", "skipped"))
+        st.text(f"휴지통으로 옮김: {moved}\n옮기지 못함 (없거나 내용이 바뀜): {kept}")
     if not trashed():
-        st.text(f"이 실행이 복사한 파일 {len(copied)}개({', '.join(map(str, copied))})를 휴지통으로 옮깁니다. 원본은 그대로입니다.")
+        st.text(f"이 실행이 복사한 파일 {len(copied)}개({', '.join(copied.values())})를 휴지통으로 옮깁니다. 원본은 그대로입니다.")
         st.markdown(":yellow[Pro Tools가 이 복사본을 쓰고 있으면 파일이 다시 빠진다는 점에 주의하세요.]")
         if st.button("복사본 되돌리기", key="undo"):
             ss["undone"] = gate(state, "undo", undo_copies(state))
@@ -444,14 +532,27 @@ def undo_card(state, copied: list) -> None:
 
 def run_screen(state) -> None:
     end = final_status(state)
-    name = _STATUS.get(end, "진행 중")
+    name = TITLES.get(end) or _STATUS.get(end, end)
     st.title("복사본을 되돌림" if trashed() else f":{COLORS[end]}[{name}]" if end in COLORS else name, anchor=False)
     st.caption(md(f"{Path(state.config['session_path']).stem} · {state.config['symptom']} · 실행 {state.wctx.run_id}"))
-    if state.status == "running":
-        with st.spinner("에이전트가 진행 중"):
-            step_until_pause(state, ss["llm"])
-        st.rerun()  # 도는 동안 한 번 더 누른 버튼이 다음 질문이나 계획에 쓰이지 않게 새로 그린다
+    clips = st.empty()
     todo, done = st.columns([3, 2], gap="large")  # 왼쪽은 사람이 할 일, 오른쪽은 에이전트가 한 일 (12/13 학생 결정)
+    if state.status == "running":
+        todo.text("사람이 확인할 일이 생기면 이 자리에 나옵니다.")
+        with done.container(key="log"):
+            log = progress(state)
+
+            def draw() -> None:
+                if state.items:
+                    with clips:
+                        tracks(state)
+                log.markdown(history(state))
+            with st.spinner("다음 할 일을 정하는 중"):
+                step_until_pause(state, Live(ss["llm"], draw))
+        st.rerun()  # 도는 동안 한 번 더 누른 버튼이 다음 질문이나 계획에 쓰이지 않게 새로 그린다
+    if state.items:
+        with clips:
+            tracks(state)
     with todo:
         if notice := ss.get("notice"):
             st.error(md(notice))
@@ -463,7 +564,7 @@ def run_screen(state) -> None:
             result_card(state)
         report = re.sub(r"(?m)^(#+ )", r"##\1", render_report(state))  # 화면 제목보다 작게
         (st if state.status in ENDED else st.expander("지금까지의 리포트")).markdown(report)
-    with done:
+    with done.container(key="log"):
         progress(state)
 
 
