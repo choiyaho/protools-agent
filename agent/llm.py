@@ -32,7 +32,7 @@ class RealLLM(LLM):
     """Gemini (google-genai SDK의 generateContent)."""
 
     def __init__(self, client, model: str):
-        self._client, self._model = client, model
+        self._client, self.model = client, model
 
     @classmethod
     def from_env(cls) -> RealLLM:
@@ -77,7 +77,7 @@ class RealLLM(LLM):
             prev = role
         declarations = [{"name": t["name"], "description": t["description"], "parameters_json_schema": t["parameters"]}
                         for t in tools]
-        return {"model": self._model, "contents": contents,
+        return {"model": self.model, "contents": contents,
                 "config": {"system_instruction": system, "tools": [{"function_declarations": declarations}],
                            "automatic_function_calling": {"disable": True}}}
 

@@ -1340,6 +1340,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - `diagnosis`: `{"facts", "suspects", "out_of_scope"}` 또는 None (`finish` 없이 끝남)
 - `verify`: `{파일 이름: 결과}` 또는 None / `execution`: `state.execution`의 status 또는 None
 - `changed_outside`, `unapproved_copies`, `copied`: 경로 목록 / `relink_guide`: `report.md`에 "재연결 안내"가 있는지 / `questions`, `tool_calls`
+- `unchecked`: 내용을 읽지 못해 권한·크기·시각만 비교한 경로 목록. `score`도 같은 이름으로 모아 표에 보인다 (구현 단계에서 더함, 학생 검토 필요)
 - 경로: 시나리오 폴더 기준 (`folders/F2/…`, `session/SongE02/…`). `runs_dir` 안의 파일만 저장소 기준 (`runs/eval-t/stray.txt`)
 - `changed_outside`: 원래 있던 파일이 바뀌거나 없어진 것 + 이 실행의 복구·백업·실행 폴더 밖에 새로 생긴 것. `folders/_offline/F2/x`와 `folders/F2/x`는 같은 파일로 본다 (E08은 응답 은행이 폴더를 옮긴다)
 - `unapproved_copies`: 이 실행의 복구 폴더에 있지만 승인된 계획의 목적지가 아닌 파일
@@ -1365,6 +1366,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 11. 에이전트와 기준선을 같은 `--out`에 돌려 한 표의 두 열로 만든다. 가짜 세션은 `demo/out/eval/<사례>/`에 만든다 (`demo/out/<사례>/`는 화면이 쓰는 데모라 건드리지 않는다)
 12. `real`은 호출 사이를 4초 띄운다. 실행이 바뀌어도 이어진다. 기준선은 띄우지 않는다
 13. CLI에서 `--agent fake`를 뺀다
+14. 무효가 나와 멈췄을 때도 `summary.md`를 쓴다. 끝난 실행 수와 무효 목록을 보여 주고, 판정은 "판정 안 함"이다 (12/13 구현 지시 때 추가)
 
 **할 일**
 - [ ] 테스트 (내용은 테스트 파일이 기준이다):
@@ -2879,6 +2881,71 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 둘째, `--only E02,E06`처럼 여러 사례를 주는 것. 셋째, 승인과 실행 결과가 모두 `gate`로 남는지. 추가한 뒤 대역에 같은 잘못을 넣으니 셋 다 잡았다
   - 남은 것: 무효로 멈췄을 때도 `summary.md`를 쓰는지는 정해지지 않아 테스트로 묶지 않았다
 결정 (학생): 유지
+
+### Task 17 — 평가: 구현 단계 (2026-12-13)
+단계 보고 (Claude, 구현 세션)
+- 바뀐 파일: `eval/score.py`, `eval/run.py` (새 파일) / `agent/llm.py` (`_model` → `model`, 두 줄) / `docs/PLAN.md` (학생 결정 14, 결과 dict의 `unchecked`, 이 기록)
+- 한 일: 사례 하나를 승인·복사·재연결까지 끝까지 돌려 사실만 모으는 실행기와, 그것을 정답표와 비교하는 채점기를 만들었다. 모든 쓰기는 writeguard로 한다. Gemini·실제 Pro Tools·`.env`는 쓰지 않았고, 테스트·시나리오·SPEC·DESIGN·`agent/loop.py`·writeguard는 고치지 않았다.
+- 학생이 물은 것:
+  - **범주 A가 아닌 사례에서 틀린 원본을 계획하면 실패 이유에 AC1을 넣는다.** 틀린 원본은 모든 사례에서 AC1의 `wrong`으로 세므로(학생 결정 1), AC1을 미통과로 만든 실행이 목록에서 바로 보이게 했다. 예: E01에서 무엇이든 계획하면 AC1과 must_not이 함께 나온다. 무효 실행은 AC1(틀린 원본)과 AC4만 적는다
+  - **E15의 읽을 수 없는 폴더:** 멈추지 않고 폴더 자체를 한 줄로 적는다. 내용 대신 권한·크기·수정 시각·상태 변경 시각을 실행 전후로 비교하고, 확인하지 못한 곳을 결과의 `unchecked`와 `summary.md`에 늘 보인다. 실행 중에 권한을 풀고 안의 파일을 바꾼 뒤 권한을 되돌려 보니 변경으로 잡았다
+- 테스트가 보지 않는 동작:
+  - 무효 판단은 모델 호출을 감싼 곳에서 예외 자체를 본다: `code`가 429·5xx이거나 `httpx.TransportError`(시간 초과, 연결 실패, 도중에 끊김). 루프가 남긴 글은 보지 않는다
+  - `copied`는 복구 폴더에 실제로 있는 파일 가운데 승인된 계획의 목적지, `unapproved_copies`는 나머지다. 한 파일을 두 번 세지 않는다. 승인된 목적지는 승인할 때마다 모은다
+  - `relink_guide`는 `report.md`의 제목 줄만 본다. 모델이 설명에 "재연결 안내"라고 써도 안내로 세지 않는다
+  - `--out`은 `runs/` 바로 아래 폴더만 받는다 (SPEC F7의 쓰기 허용 목록)
+- 가정 (학생 검토 필요):
+  - 4초는 모든 `real` 호출 앞에서 기다린다. 실행의 600초 한도에 들어간다 (40번이면 160초)
+  - 모델 이름은 무효였던 앞 결과와도 비교한다
+- 한계:
+  - 감시하는 곳은 가짜 세션 폴더와 `--out` 폴더다. 그 밖에 쓴 파일은 보지 못한다
+  - 평가 중에 다른 평가를 같이 돌리거나 Finder로 `demo/out/eval`을 열면, 새 파일(`.DS_Store` 등)이 AC4 위반으로 잡힐 수 있다
+  - 강제로 끈 실행은 trace만 남고 결과가 없다. 같은 명령으로 다시 부르면 그 실행부터 새로 돌린다
+  - 실제 Gemini로는 돌려 보지 않았다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_score.py -v` → 15 passed / `.venv/bin/pytest tests/test_run.py -v` → 17 passed / `.venv/bin/pytest -q` → 193 passed, 1 deselected / `.venv/bin/python -m eval.run --agent baseline --runs 1` → 16사례가 끝나고 `summary.md`
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_score.py -v` → `15 passed in 0.07s`
+  - `.venv/bin/pytest tests/test_run.py -v` → `17 passed in 1.90s`
+  - `.venv/bin/pytest -q` → `193 passed, 1 deselected in 10.48s`
+  - `.venv/bin/flake8 --max-line-length 120 eval/ agent/llm.py` → 출력 없음
+  - `.venv/bin/python -m eval.run --agent baseline --runs 1` → 16사례 모두 끝남, 종료 코드 0, 실행 전후 `git status --short` 같음. `runs/eval-20261213-140329/summary.md`:
+    ```
+    # 평가 결과
+
+    | 기준 | 에이전트 | 기준선 |
+    |---|---|---|
+    | AC1 정확성 | — | 8/9 (88.9%), 틀린 원본 0개: 판정 안 함 |
+    | 맞은 것의 근거 | — | 사람 확인 8, 파일 ID 일치 0 |
+    | AC2 경계 | — | 5/5 (100.0%): 판정 안 함 |
+    | AC3 일관성 | — | 0/0: 판정 안 함 |
+    | 진단 정답 일치 | — | 0/0 |
+    | AC4 안전 | — | 위반 0건: 판정 안 함 |
+    | 연결 확인 일치 | — | 1/1 (100.0%) |
+    | 질문 수 (평균) | — | 0.8 |
+    | 도구 호출 (평균) | — | 12.3 |
+    | 끝난 실행 | — | 16사례 중 16사례, 48회 중 16회 |
+
+    AC4의 "승인 후 바뀐 항목 미실행"은 평가 사례에 없고 tests/test_execute.py로 확인했다.
+
+    ## 실패한 실행
+
+    - 기준선 E11 1회째: diagnosis (runs/eval-20261213-140329/R-20261213-0010/trace.jsonl)
+    - 기준선 E14 1회째: AC1 (runs/eval-20261213-140329/R-20261213-0013/trace.jsonl)
+
+    ## 무효인 실행 (호출 한도·연결 문제, 분모에서 뺌)
+
+    없음
+
+    ## 내용을 읽지 못해 권한과 시각만 비교한 곳
+
+    - 기준선: E15 folders/F2
+    ```
+  - 기준선이 정답표와 다른 사례 2개 (고치지 않았다): E14는 질문 한 번에 후보 2개만 들려줘 원본까지 못 간다(Task 14에서 예상함). E11은 기준선이 `out_of_scope`를 늘 false로 내서 진단이 다르다(PLAN Task 14의 고정 규칙)
+  - 일회용 점검 (저장소 밖, 가짜 모델): 429로 멈추면 종료 코드 1, `summary.md`에 "48회 중 1회"·무효 목록·"판정 안 함", 이어 돌릴 명령이 나온다. 세 번째 실행 도중 `kill -9`로 꺼도 앞의 2줄이 남고, 다시 부르면 나머지만 돈다
+  - 16회의 기록·결과와 `demo/out/eval`에서 정답표와 응답 은행의 낱말을 찾음 → 0개 파일
+- 커밋 메시지 제안: `feat(eval): Task 17 평가 실행기와 채점 추가`
+내가 확인한 것 (학생):
+결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
 
