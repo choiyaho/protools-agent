@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 from html import escape
@@ -66,7 +67,8 @@ ENDINGS = {  # 무슨 일이 있었고 다음에 무엇을 할지. done은 endin
     "link_unconfirmed": "복사는 했지만 계획대로 연결됐는지 확인하지 못했습니다. 리포트의 연결 확인 결과를 보세요.",
     "error": "오류로 멈췄습니다."}
 # config.toml로 정할 수 없는 것만: 밝은 주 버튼과 고른 라디오 안의 색(Streamlit은 흰색으로 고정), 한글을 낱말 중간에서 끊지 않기,
-# 에이전트가 도는 동안 앞 화면의 입력칸과 버튼을 남기지 않기, 진행 기록의 작은 글, 트랙의 클립, 접힌 종이 리포트
+# 에이전트가 도는 동안 앞 화면의 입력칸과 버튼을 남기지 않기, 진행 기록의 작은 글, 트랙의 클립, 종이 리포트,
+# 시작 화면의 트랙 그림과 iOS 설정 앱 모양의 묶음 목록(색 타일은 항목의 종류)
 STYLE = """<style>
 [data-testid=stBaseButton-primary]:not(:disabled) { color: #1b1d1f }
 [data-testid=stRadioOption][data-selected] > div > div > div { background: #1b1d1f }
@@ -102,22 +104,15 @@ STYLE = """<style>
 @media (prefers-reduced-motion: reduce) { .clip .back { animation: appear 0.2s ease-out } }
 .report { container-type: inline-size; color: #1c2421; line-height: 1.5; word-break: keep-all }
 .report * { word-break: inherit }
-.report .tab { display: inline-flex; align-items: center; gap: 0.625rem; padding: 0.5rem 1rem; background: #dde5e0;
-  border-radius: 2px 2px 0 0; font-weight: 600; cursor: pointer }
-.report .tab::after { content: ""; width: 0.4rem; height: 0.4rem; border: solid #1c2421; border-width: 0 2px 2px 0;
+.report details { background: #dde5e0; border-radius: 4px }
+.report summary { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.5rem;
+  font-weight: 600; cursor: pointer; list-style: none }
+.report summary::-webkit-details-marker { display: none }
+.report summary::after { content: ""; width: 0.5rem; height: 0.5rem; border: solid #1c2421; border-width: 0 2px 2px 0;
   transform: translateY(-2px) rotate(45deg) }
-.report .tab:focus-visible { outline: 2px solid #7db7f0; outline-offset: 2px }
-.report .edge { height: 7px; border-radius: 0 2px 2px 2px;
-  background: repeating-linear-gradient(#dde5e0 0 2px, #8fa398 2px 3px) }
-.report .fold { transform-origin: 50% 0; transform-style: preserve-3d }
-.report .face { position: relative; padding: 1.25rem 1.5rem; background: #dde5e0 }
-.report .face::after { content: ""; position: absolute; inset: 0; background: #0d1210; opacity: 0;
-  pointer-events: none }
-.report .fold .fold > .face { border-top: 1px solid #c3cfc8 }
-.report .sheet { display: none; position: relative; margin-top: -7px; outline: none;  /* 접힌 종이의 옆면을 덮는다 */
-  perspective: 1100px; perspective-origin: 50% 0 }
-.report:is(:hover, :focus-within) .sheet { display: block }
-.report:is(:hover, :focus-within) .tab::after { transform: translateY(2px) rotate(225deg) }
+.report [open] summary::after { transform: translateY(2px) rotate(225deg) }
+.report summary:focus-visible { outline: 2px solid #7db7f0; outline-offset: 2px; border-radius: 4px }
+.report .face { padding: 1.25rem 1.5rem; border-top: 1px solid #c3cfc8 }
 .report .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.5rem; margin-bottom: 0.875rem }
 .report .head b { font-size: 1.375rem; font-weight: 700 }
 .report :is(th, dt) { font-size: 0.75rem; font-weight: 600; color: #3c5a4c; text-align: left }
@@ -138,6 +133,7 @@ STYLE = """<style>
 .report .warn { color: #6f4a00; font-weight: 700 }
 .report .bad { color: #96261b; font-weight: 700 }
 @container (max-width: 42rem) {
+  .report summary { padding: 0.75rem 1rem }
   .report .face { padding: 1rem }
   .report thead { display: none }
   .report :is(table, tbody, tr, td) { display: block }
@@ -145,27 +141,78 @@ STYLE = """<style>
   .report td { display: grid; grid-template-columns: 3.5rem 1fr; gap: 0 0.5rem; border: 0; padding: 0.25rem 0.75rem }
   .report td::before { content: attr(data-label); font-size: 0.75rem; font-weight: 600; line-height: 2; color: #3c5a4c }
 }
-@media (prefers-reduced-motion: no-preference) {  /* 병풍처럼 접었다 편다. 면마다 앞 면의 아래 끝에 매달려 있다 */
-  .report .sheet { transition: display 0.45s allow-discrete }
-  .report .tab::after { transition: transform 0.25s ease-out }
-  .report .fold, .report .face::after { transition: 0.8s cubic-bezier(0.33, 1, 0.68, 1) 0.08s }
-  .report:not(:hover, :focus-within) .fold { transform: rotateX(-84deg) }
-  .report:not(:hover, :focus-within) .fold .fold { transform: rotateX(168deg) }
-  .report:not(:hover, :focus-within) .fold .fold .fold { transform: rotateX(-168deg) }
-  .report:not(:hover, :focus-within) .face::after { opacity: 0.25 }
-  .report:not(:hover, :focus-within) .fold .fold > .face::after { opacity: 0.75 }
-  .report:not(:hover, :focus-within) .fold .fold .fold > .face::after { opacity: 0.25 }
-  .report:not(:hover, :focus-within) .fold,
-  .report:not(:hover, :focus-within) .face::after { transition: 0.25s ease-in 0.2s }
-  @starting-style {
-    .report .fold { transform: rotateX(-84deg) }
-    .report .fold .fold { transform: rotateX(168deg) }
-    .report .fold .fold .fold { transform: rotateX(-168deg) }
-    .report .face::after { opacity: 0.25 }
-    .report .fold .fold > .face::after { opacity: 0.75 }
-    .report .fold .fold .fold > .face::after { opacity: 0.25 }
-  }
+@media (prefers-reduced-motion: no-preference) {
+  .report summary::after { transition: transform 0.2s ease-out }
+  .lanes .play { animation: play 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards }
+  .lanes .hole b { animation: appear 0.3s ease-out 1.1s backwards }
+  .st-key-start button { transition: transform 0.15s ease-out }
+  .st-key-start button:active { transform: scale(0.97) }
 }
+@keyframes play { from { transform: translateX(0) } }
+.st-key-home [data-testid=stHorizontalBlock] { flex-wrap: wrap; row-gap: 1.5rem }  /* 좁으면 그림 아래에 목록 */
+.st-key-home [data-testid=stColumn] { flex-basis: 0; min-width: min(100%, 25rem) }
+.lanes { position: relative; display: grid; gap: 0.375rem; margin-top: 0.5rem; padding: 0.875rem 0; overflow: hidden;
+  background: #16181a; border-radius: 1.5rem }
+.lanes .lane { position: relative; height: clamp(1.5rem, 7.5vh, 4.25rem) }
+@media (max-width: 1024px) { .lanes .lane { height: 1.625rem } }
+.lanes .region { position: absolute; inset: 0 auto; background: var(--c); border-radius: 0.5rem }
+.lanes .region i { position: absolute; inset: 12% 0.375rem; background: #fff; opacity: 0.85 }
+.lanes .hole { z-index: 1; display: grid; place-items: center; background: none; border: 2px dashed var(--c) }
+.lanes .hole b { font-size: 0.875rem; color: #ff8fa6 }
+.lanes .play { position: absolute; inset: 0; background: rgb(22 24 26 / 0.6); border-left: 2px solid #fff;
+  transform: translateX(57%) }
+.st-key-home h1 { font-size: clamp(2.125rem, 3.4vw, 2.75rem); line-height: 1.2 }
+[class*=st-key-card] { padding: 0 1rem 0 3.625rem; background: #2f3235; border-radius: 1.25rem }
+[class*=st-key-card], .row { position: relative }
+[class*=st-key-card] > [data-testid=stElementContainer] { position: relative; width: 100%; padding: 0.8125rem 0;
+  overflow: visible }
+.st-key-card_demo > [data-testid=stElementContainer] { padding: 0 }
+[class*=st-key-card] > * + *, .row + .row { border-top: 1px solid #45494e }
+[class*=st-key-card] [data-testid=stWidgetLabel] { min-height: 1.875rem; margin: 0 }
+[class*=st-key-card] [data-testid=stWidgetLabel] p { font-size: 1rem; font-weight: 600 }
+[class*=st-key-card] :is([data-testid$=RootElement], [data-testid$=InputContainer]) {
+  background: #232527; border-color: #232527; border-radius: 0.75rem; overflow: hidden }
+[class*=st-key-card] :is([data-testid$=RootElement], [data-testid$=InputContainer]):focus-within {
+  border-color: #7db7f0 }
+[class*=st-key-card] :is(input, textarea, [data-testid=stNumberInputContainer] button) { background: none }
+.st-key-home [data-testid=stAlertContainer] { border-radius: 1rem }
+[class*=st-key-card] [data-testid=stAlertContainer] { background: none; padding: 0 }
+:is(.st-key-demo [data-testid=stSelectbox], [class*=st-key-card] [data-testid=stNumberInput]) {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem }
+.st-key-demo [role=group] { width: auto; background: none; border-color: transparent; border-radius: 0.75rem }
+.st-key-demo [role=group]:focus-within { border-color: #7db7f0 }
+.st-key-demo input { text-align: right; color: #7db7f0; field-sizing: content }
+.st-key-demo svg { color: #7db7f0 }
+.st-key-input_mode [role=radiogroup] { padding: 2px; background: #1b1d1f; border-radius: 0.75rem }
+.st-key-input_mode button { border: 0; border-radius: 0.625rem !important; margin: 0 !important;
+  background: none; color: #e6e8ea }
+.st-key-input_mode button[data-selected]:not([data-disabled]) { background: #5b6168; color: #fff }
+[class*=st-key-card] [data-testid=stNumberInput] > div { width: 9rem }
+[data-testid=stSelectboxVirtualDropdown] { background: #3a3e42; border-radius: 0.875rem;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45) }
+[class*=st-key-card] [data-testid=stExpander] details { border: 0 }
+[class*=st-key-card] [data-testid=stExpander] summary { padding: 0.8125rem 0; background: none }
+[class*=st-key-card] [data-testid=stExpander] summary > span { flex-direction: row-reverse;
+  justify-content: space-between }
+[class*=st-key-card] [data-testid=stExpander] summary p { font-size: 1rem; font-weight: 600 }
+[class*=st-key-card] [data-testid=stExpanderDetails] { padding: 0.8125rem 0 }
+:is(.st-key-demo, .st-key-symptom, .st-key-session_path, .st-key-folders, .st-key-card_limits, .row)::before {
+  content: var(--i); position: absolute; left: -2.625rem; top: 0.8125rem; display: grid; place-items: center;
+  width: 1.875rem; height: 1.875rem; overflow: hidden; background: var(--c); color: #fff; border-radius: 0.5rem;
+  font: 1.25rem/1 "Material Symbols Rounded"; font-feature-settings: "liga" }
+.st-key-card_limits::before { left: 1rem }
+.st-key-demo { --i: "library_music"; --c: #a646dc }
+:is(.st-key-symptom, .row.symptom) { --i: "hearing"; --c: #e8305a }
+:is(.st-key-session_path, .row.session) { --i: "graphic_eq"; --c: #5e5ce6 }
+:is(.st-key-folders, .row.folder) { --i: "folder"; --c: #0b87a3 }
+.st-key-card_limits { --i: "timer"; --c: #c2570c }
+.row { padding: 0.8125rem 0; min-height: 3.5rem }
+.row b { display: block; font-weight: 600; overflow-wrap: anywhere }
+.row span { display: block; font-size: 0.8125rem; line-height: 1.45; color: #b4babf; overflow-wrap: anywhere }
+.st-key-start button { min-height: 3.25rem; background: #0a6fe8; border-color: #0a6fe8; border-radius: 1rem;
+  color: #fff !important }
+.st-key-start button:is(:hover, :focus-visible) { background: #085cc4; border-color: #085cc4 }
+.st-key-start button p { font-size: 1.0625rem; font-weight: 600 }
 </style>"""
 ss = st.session_state
 
@@ -190,29 +237,68 @@ def fresh(tag: tuple, **values) -> None:
 
 # ---------------------------------------------------------------- 1. 시작
 
+# 시작 화면의 그림: 트랙마다 색, 파형의 박자(0이면 이어지는 소리), 클립의 (시작 %, 길이 %). 셋째 트랙의 한 클립이 빠져 있다
+LANES = (
+    ("#a646dc", 4, ((3, 46), (51, 46))), ("#0b87a3", 8, ((3, 22), (27, 22), (51, 46))),
+    ("#e8305a", 2, ((3, 52),)), ("#5e5ce6", 0, ((15, 34), (51, 40))),
+    ("#c2570c", 0, ((3, 30), (63, 34))), ("#1c8a4c", 0, ((27, 58),)))
+
+
+def lanes() -> None:
+    """재생선이 지나가다 빠진 클립 앞에서 멈추는 트랙 그림. 꾸밈이라 화면 읽기에서는 뺀다."""
+    def wave(beat: int, n: int, at: int) -> str:
+        high = [0.9 * math.exp(-1.1 * (i % beat)) if beat else
+                0.25 + 0.6 * abs(math.sin(i * 0.37 + at) * math.cos(i * 1.9)) for i in range(n)]
+        up = [f"{100 * i / (n - 1):.1f}% {50 - 50 * h:.0f}%" for i, h in enumerate(high)]
+        down = [f"{100 * i / (n - 1):.1f}% {50 + 50 * h:.0f}%" for i, h in enumerate(high)]
+        return ",".join(up + down[::-1])
+
+    rows = ""
+    for n, (color, beat, regions) in enumerate(LANES):
+        clips = "".join(f'<div class="region" style="left:{x}%;width:{w}%">'
+                        f'<i style="clip-path:polygon({wave(beat, w, x)})"></i></div>' for x, w in regions)
+        hole = '<div class="region hole" style="left:58%;width:30%"><b>빠짐</b></div>' if n == 2 else ""
+        rows += f'<div class="lane" style="--c:{color}">{clips}{hole}</div>'
+    st.html(f'<div class="lanes" aria-hidden="true">{rows}<div class="play"></div></div>')
+
+
 def start_screen() -> None:
-    st.title("Pro Tools 누락 미디어 진단·복구 준비", anchor=False)
-    st.text("빠진 파일을 찾아 확인받고, 승인한 파일만 세션 폴더로 복사합니다. 재연결은 Pro Tools에서 직접 합니다.")
+    about, form = st.columns(2, gap="large")
+    with about:
+        st.title("Pro Tools 누락\u00a0미디어 진단·복구 준비", anchor=False)  # 붙여 쓴 칸에서는 줄을 바꾸지 않는다
+        st.text("빠진 파일을 찾아 확인받고, 승인한 파일만 세션 폴더로 복사합니다. 재연결은 Pro\u00a0Tools에서 직접 합니다.")
+        lanes()
+    with form:
+        start_form()
+
+
+def start_form() -> None:
     demos = {p.parent.name: p for p in sorted(Path("demo/out").glob("*/run_config.json"))}
-    demo = st.selectbox("진단할 세션", [MANUAL, *demos], key="demo", format_func=lambda x: x if x == MANUAL else f"데모 {x}")
+    with st.container(key="card_pick", gap=None):
+        demo = st.selectbox("진단할 세션", [MANUAL, *demos], key="demo",
+                            format_func=lambda x: x if x == MANUAL else f"데모 {x}")
     errors, config = [], {}
     if demo == MANUAL:
         config, errors = manual_inputs()
     else:
         try:
             config = json.loads(demos[demo].read_text(encoding="utf-8"))
-            st.text(f"증상: {config['symptom']}")
-            st.caption("세션과 검색할 폴더")
-            plain("\n".join([config["session_path"], *(f"{f['id']}  {f['path']}" for f in config["allowed_folders"])]))
+            rows = [("symptom", config["symptom"], "증상"),
+                    ("session", Path(config["session_path"]).name, config["session_path"]),
+                    *(("folder", f"검색할 폴더 {f['id']}", f["path"]) for f in config["allowed_folders"])]
+            with st.container(key="card_demo"):
+                st.html("".join(f'<div class="row {k}"><b>{escape(b)}</b><span>{escape(t)}</span></div>'
+                                for k, b, t in rows))
         except (OSError, ValueError, KeyError, TypeError) as e:
             errors = [f"데모 설정을 읽지 못했습니다: {type(e).__name__}: {e}"]
-    cols = st.expander("한도 바꾸기").columns(3)
-    config["limits"] = {
-        "tool_calls": cols[0].number_input("도구 호출 한도", 1, value=40, key="limit_tool_calls"),
-        "questions": cols[1].number_input("질문 한도", 0, value=5, key="limit_questions"),
-        "seconds": cols[2].number_input("시간 한도(초)", 1, value=600, key="limit_seconds")}
-    st.text("시작하면 증상과 답의 메모, 파일·폴더·트랙 이름이 Google Gemini로 전송됩니다. 오디오 파일은 보내지 않습니다.")
-    if not st.button("시작", key="start", type="primary"):
+    with st.container(key="card_limits"), st.expander("한도 바꾸기"):
+        config["limits"] = {
+            "tool_calls": st.number_input("도구 호출 한도", 1, value=40, key="limit_tool_calls"),
+            "questions": st.number_input("질문 한도", 0, value=5, key="limit_questions"),
+            "seconds": st.number_input("시간 한도(초)", 1, value=600, key="limit_seconds")}
+    st.caption("시작하면 증상과 답의 메모, 파일·폴더·트랙 이름이 Google Gemini로 전송됩니다. 오디오 파일은 보내지 않습니다.")
+    why = st.empty()  # 시작하지 못한 이유는 누른 버튼 바로 위에
+    if not st.button("시작", key="start", type="primary", width="stretch"):
         return
     if not errors:
         try:
@@ -220,7 +306,7 @@ def start_screen() -> None:
         except Exception as e:  # noqa: BLE001 — 키가 없거나 SDK 오류: 이유를 보여 주고 시작하지 않는다
             errors = [f"LLM을 준비하지 못했습니다: {e}"]
     if errors:
-        st.error("\n".join(f"- {md(e)}" for e in errors))
+        why.error("\n".join(f"- {md(e)}" for e in errors))
         return
     ss["llm"], ss["run"] = llm, start_run(config, Path("runs"))
     for k in ("notice", "relink_error", "undone"):
@@ -229,21 +315,27 @@ def start_screen() -> None:
 
 
 def manual_inputs() -> tuple[dict, list[str]]:
-    symptom = st.text_area("증상", key="symptom", placeholder="외장하드를 바꾸고 열었더니 하이햇이 안 나와요")
-    session = st.text_input("세션 파일 경로 (.ptx)", key="session_path").strip()
-    mode = st.radio("입력 방식", ["ptsl", "text"], key="input_mode", horizontal=True, format_func=MODES.get)
+    with st.container(key="card_symptom", gap=None):
+        symptom = st.text_area("증상", key="symptom", height=68,
+                               placeholder="외장하드를 바꾸고 열었더니 하이햇이 안 나와요")
     text_path = None
-    if mode == "ptsl":
-        st.warning("먼저 Pro Tools에서 세션을 열고, Missing Files 창에서 Skip All을 고르세요. "
-                   "기본 선택인 Automatically Find & Relink는 누르지 마세요.")
-    else:
-        st.text("Session Info는 UTF-8 형식, 시간 단위 Samples로 내보내세요. TextEdit 형식은 한글 파일 이름이 깨집니다.")
-        text_path = st.text_input("Session Info 텍스트 경로", key="session_text_path").strip()
-    lines = st.text_area("검색을 허용할 폴더 (한 줄에 하나)", key="folders").splitlines()
-    folders = [full(x) for x in lines if x.strip()]
-    for f in folders:
-        if not Path(f).is_dir():
-            st.warning(f"지금 없는 폴더: {md(f)} (나중에 연결할 드라이브면 그대로 두세요)")
+    with st.container(key="card_session", gap=None):
+        session = st.text_input("세션 파일 경로 (.ptx)", key="session_path", placeholder="~/Music/노래/노래.ptx").strip()
+        mode = st.segmented_control("입력 방식", ["ptsl", "text"], default="ptsl", required=True, key="input_mode",
+                                    format_func=MODES.get, width="stretch")
+        if mode == "ptsl":
+            st.warning("먼저 Pro Tools에서 세션을 열고, Missing Files 창에서 Skip All을 고르세요. "
+                       "기본 선택인 Automatically Find & Relink는 누르지 마세요.")
+        else:
+            st.text("Session Info는 UTF-8 형식, 시간 단위 Samples로 내보내세요. TextEdit 형식은 한글 파일 이름이 깨집니다.")
+            text_path = st.text_input("Session Info 텍스트 경로", key="session_text_path").strip()
+    with st.container(key="card_folders", gap=None):
+        lines = st.text_area("검색을 허용할 폴더 (한 줄에 하나)", key="folders", height=68,
+                             placeholder="/Volumes/외장하드/녹음").splitlines()
+        folders = [full(x) for x in lines if x.strip()]
+        for f in folders:
+            if not Path(f).is_dir():
+                st.warning(f"지금 없는 폴더: {md(f)} (나중에 연결할 드라이브면 그대로 두세요)")
 
     errors = []
     if not symptom.strip():
@@ -612,7 +704,7 @@ def backup_path(state) -> Path:
 # ---------------------------------------------------------------- 6. 리포트
 
 def report(state, end: str) -> None:
-    """접힌 종이 트랙 시트. 커서를 대거나 손잡이를 누르면 펼쳐진다. report.md는 render_report가 쓴다."""
+    """종이 트랙 시트. 누르면 펼쳐지고 다시 누르면 접힌다. report.md는 render_report가 쓴다."""
     render_report(state)
     snap, used, limits = state.snapshot, state.counters, state.config["limits"]
     found = state.report
@@ -671,11 +763,8 @@ def report(state, end: str) -> None:
         foot += " \"계획대로 연결\"은 계획한 복사본에 연결됐다는 뜻이고, 원본이라는 증명은 아닙니다."
         foot += " Pro Tools ID 조건으로 연결됐습니다." if state.links["pro_tools_id_condition"] else ""
     bottom = pairs(paths, "paths") + f"<p class='foot'>{foot}</p>"
-    st.markdown("<div class='report'><span class='tab' tabindex='0' role='button'>리포트</span><div class='edge'></div>"
-                f"<div class='sheet' tabindex='-1'><div class='fold'><div class='face'>{top}</div>"
-                f"<div class='fold'><div class='face'>{middle}</div>"
-                f"<div class='fold'><div class='face'>{bottom}</div></div></div></div></div></div>",
-                unsafe_allow_html=True)
+    faces = "".join(f"<div class='face'>{x}</div>" for x in (top, middle, bottom))
+    st.markdown(f"<div class='report'><details><summary>리포트</summary>{faces}</details></div>", unsafe_allow_html=True)
 
 
 def html(text) -> str:
@@ -719,17 +808,20 @@ def run_screen(state) -> None:
     if state.items:
         with clips:
             tracks(state)
+    # 리포트 앞을 한 묶음으로 둔다: 앞에 칸이 생겨 순서가 밀리면 열어 둔 리포트가 닫힌다
     if over:
-        ending(state, end)
+        with st.container():
+            ending(state, end)
         report(state, end)
         return
     with todo:
-        if notice := ss.get("notice"):
-            st.error(md(notice))
-        if card := {"waiting_human": question_card, "waiting_approval": plan_card}.get(state.status):
-            card(state)
-        if state.execution is not None:
-            result_card(state)
+        with st.container():
+            if notice := ss.get("notice"):
+                st.error(md(notice))
+            if card := {"waiting_human": question_card, "waiting_approval": plan_card}.get(state.status):
+                card(state)
+            if state.execution is not None:
+                result_card(state)
         report(state, end)
     with done.container(key="log"):
         progress(state)
@@ -770,5 +862,5 @@ with ss.setdefault("lock", threading.Lock()):
         with st.container(width=1240):
             run_screen(ss["run"])
     else:
-        with st.container(width=720):
+        with st.container(width=1240, key="home"):
             start_screen()
