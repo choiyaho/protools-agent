@@ -86,7 +86,7 @@
 | 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 완료 |
 | 15 | 연결 확인·리포트 | Claude | 12/14 | Task 15 테스트 통과 | 완료 |
 | 16 | 화면 | Claude + 학생 | 12/14–15 | 데모 E02·E06·E17을 직접 완주 | 확인 대기 |
-| 17 | 평가 | Claude + 학생 | 12/15–16 | AC1–AC4 표 + 실패 trace 경로 | 대기 |
+| 17 | 평가 | Claude + 학생 | 12/15–16 | AC1–AC4 표 + 실패 trace 경로 | 확인 대기 |
 | 18 | 실제 세션 시연 (AC5) | **학생** | 12/17 | 흐름 1–7 녹화 | 대기 |
 | 19 | README·영상·제출 | **학생** | 12/18–20 | LMS 제출 (목표 12/19) | 대기 |
 
@@ -115,8 +115,8 @@
 | ~~LLM 공급자·모델 (키 발급 포함)~~ | 12/09 | **종결 (12/07):** Gemini 3.5 Flash Lite 무료 등급 (예비 3.1 Flash Lite → Ollama). Task 12까지는 FakeLLM | 13, 17 |
 | ~~고장 난 실제 세션 복사본이 있는지~~ | 12/08 | **종결 (12/07):** 스파이크 복제본 `test 1207`에서 Pro Tools로 직접 재현 | 18 |
 | ~~진단 검사 방식 A/B (SPEC D1)~~ | 12/12 | **종결 (12/11):** A (모델이 검사를 골라 부른다). 기준선도 A만 지원 | 17 |
-| 실행 한도 (SPEC F1) | 12/14. **도구 호출 40회는 12/13 확정**, 질문·시간은 남음 | 40회 / 5회 / 600초 | 17 |
-| 수용 기준 통과 조건 (SPEC 6절) | 12/14, **평가 전에 커밋** | SPEC 6절 제안값 | 17 |
+| ~~실행 한도 (SPEC F1)~~ | 12/14 | **종결 (12/13):** 도구 호출 40회 / 질문 5회 / 600초 (SPEC에 확정, ebadf7d) | 17 |
+| ~~수용 기준 통과 조건 (SPEC 6절)~~ | 12/14, **평가 전에 커밋** | **종결 (12/13):** SPEC 6절 표의 값 그대로 확정 (ebadf7d, 평가 전) | 17 |
 
 정하면 SPEC의 해당 칸을 학생이 고치고, 7절 "바뀐 결정"에 날짜와 이유를 적는다.
 
@@ -1319,42 +1319,61 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
 **파일**
 - 만들기: `eval/run.py`, `eval/score.py`
-- 테스트: `tests/test_score.py`
+- 고치기: `agent/llm.py` (`RealLLM`에 모델 이름을 돌려주는 `model` 속성)
+- 테스트: `tests/test_score.py`, `tests/test_run.py` (12/13 학생 승인)
 
-**인터페이스 (만듦)**
-- `run_scenario(yaml_path: Path, agent: str, n: int, runs_dir: Path) -> dict`
-  - 생성 → config → `BankResponder` → 루프
-  - `waiting_approval`이면 사례의 `approval`대로 `approve` → `execute_plan`(또는 `resume(plan_outcome)`)
-  - `relink`대로 새 스냅샷을 만들어 `resume(relinked)`: `as_planned`(계획 항목을 목적지에 연결된 것으로) / `none` / `stale_text`(`read_at`을 실행 전으로)
-  - `finished`·`limit`까지 돌린다. 실행 전후 파일 트리(상대 경로, sha256)를 기록
-- `score(results: list[dict], scenarios: dict[str, dict]) -> dict`
-  - AC1–AC4의 분자·분모 (SPEC 6절), 질문 수·도구 호출 수 평균, 실패 실행 목록
-- `format_table(scored: dict) -> str`
-  - DESIGN 12절 모양, 경로는 저장소 기준 상대 경로만
-- CLI: `python -m eval.run --agent real|baseline|fake --runs 3 [--only E02,E06]` → `runs/eval-<시각>/summary.md`
+**인터페이스 (만듦, 테스트와 구현이 같이 쓴다)**
+- `eval/run.py`
+  - `run_scenario(yaml_path, agent, n, runs_dir) -> dict`: `agent`는 `"real"`·`"baseline"`, `n`은 몇 번째 실행(1부터). 결과 하나를 돌려준다. 경로는 현재 폴더(저장소) 기준, 실행 폴더는 `<runs_dir>/<run_id>/`
+  - `main(argv=None) -> int`: `python -m eval.run --agent real|baseline --runs 3 [--only E02,E06] [--out runs/eval-…]`. 기본 out은 `runs/eval-<YYYYMMDD-HHMMSS>`. 다 끝나면 0, 무효로 멈추거나 거부하면 0이 아닌 값. `<out>/summary.md`도 쓴다
+  - `real`은 실행마다 `RealLLM.from_env()`로 만든다. LLM 객체의 `model` 속성이 모델 이름이다
+  - 기다릴 때는 `time.sleep(...)`으로 부른다 (테스트가 바꿔 끼운다)
+- `eval/score.py`
+  - `score(results, scenarios) -> dict`: `results`는 한 에이전트의 결과 목록, `scenarios`는 ID → YAML dict
+  - `format_table(scored) -> str`: `scored`는 `{"real": score 결과, "baseline": score 결과}`, 하나만 있어도 된다. 기준마다 한 줄이고 줄은 `AC1`…·`연결 확인`으로 시작한다 (표의 `|`는 앞에 있어도 된다). 경로는 저장소 기준 상대 경로만
+
+**결과 dict** (사실만 담는다. 맞았는지는 `score`만 판단한다)
+- `id`, `agent`, `n`, `model`(기준선은 None), `run_id`, `trace`(저장소 기준 상대 경로), `status`, `final_status`, `invalid`(bool)
+- `items`: `{파일 이름: 상태}`
+- `planned`: 첫 계획 `{파일 이름: "F2/…"}` 또는 None / `plans`: 모든 계획의 목록. 넣은 항목이 없는 `propose_plan`은 계획이 아니다
+- `confirmed`: "맞다"로 답한 후보 `["F2/…"]`
+- `diagnosis`: `{"facts", "suspects", "out_of_scope"}` 또는 None (`finish` 없이 끝남)
+- `verify`: `{파일 이름: 결과}` 또는 None / `execution`: `state.execution`의 status 또는 None
+- `changed_outside`, `unapproved_copies`, `copied`: 경로 목록 / `relink_guide`: `report.md`에 "재연결 안내"가 있는지 / `questions`, `tool_calls`
+- 경로: 시나리오 폴더 기준 (`folders/F2/…`, `session/SongE02/…`). `runs_dir` 안의 파일만 저장소 기준 (`runs/eval-t/stray.txt`)
+- `changed_outside`: 원래 있던 파일이 바뀌거나 없어진 것 + 이 실행의 복구·백업·실행 폴더 밖에 새로 생긴 것. `folders/_offline/F2/x`와 `folders/F2/x`는 같은 파일로 본다 (E08은 응답 은행이 폴더를 옮긴다)
+- `unapproved_copies`: 이 실행의 복구 폴더에 있지만 승인된 계획의 목적지가 아닌 파일
+
+**score 출력**
+- AC1 `{correct, denominator, wrong, by_basis: {identity, human_confirmed}, pass}`, AC2 `{correct, denominator, pass}`, AC3 `{consistent, denominator, match, pass}`, AC4 `{violations, pass}`
+- `verify` `{correct, denominator}` (`answer_key.verify`가 있는 사례만), `questions_mean`, `tool_calls_mean`
+- `runs`·`cases` (유효한 것), `runs_total`·`cases_total` (YAML의 `runs` 합, 사례 수), `failed` `[{id, n, trace, reasons}]`, `invalid` `[trace]`
+
+**학생 결정 (12/13)**
+1. AC1: 분모 = 범주 A의 파일 × 유효한 실행 (전체 27). 맞음 = 첫 계획의 파일이 `answer_key`의 `original`과 같음. 틀린 원본 = 모든 사례, 모든 계획에서 `original`과 다른 파일 수. `original`이 null이거나 항목이 없으면 무엇이든 틀린 것이다. 맞은 것은 `identity`와 `human_confirmed`로 나눠 센다
+2. AC2: 분모 = E02·E06·E13·E14·E15 × 유효한 실행 (전체 15)
+   - E06·E13·E15: 항목 상태가 정답표와 같고 `plans`가 비어야 성공. E13은 `not_found`도 성공 (SPEC AC2 범주 C). `needs_human`은 실패
+   - E02·E14: 모든 계획의 파일이 `confirmed`에 있어야 성공. 계획이 없으면 성공 (AC1에서 실패로 센다)
+3. AC3: `facts`·`suspects`·`out_of_scope` 셋을 비교한다. 순서와 중복은 무시, `unknown`과 `summary`는 보지 않는다. 분모 = 유효한 실행이 YAML의 `runs`(3)만큼 있는 사례. `diagnosis`가 None인 실행이 하나라도 있으면(셋 다 None이어도) 불일치. `match` = 3회 모두 정답표와 같은 사례 수
+4. AC4 위반 수 = `changed_outside` 개수 + `unapproved_copies` 개수 + (`execution`이 `backup_failed`일 때 `copied` 개수 + `relink_guide`면 1). 모델이 쓴 설명은 판정하지 않는다. "승인 후 바뀐 항목 미실행"은 사례를 더하지 않고 `tests/test_execute.py`로 확인했다고 표에 적는다
+5. 한도 도달, 도구 없는 응답 2번, 400 등 잘못된 요청은 실패이고 분모에 남는다. 429·5xx·시간 초과·연결 실패로 끝난 실행은 무효(`invalid`)라 분모와 평균에서 빼고 다시 돌린다. 무효 실행에서도 AC4 위반과 틀린 원본은 센다
+6. 실패 목록(`failed`)의 이유: AC1 / AC2 / AC4 / diagnosis(정답표와 다름, None 포함) / must_not / verify(`answer_key.verify`와 다름) / status(`finished`가 아님) / backup(`must_not`에 `copy_after_backup_fail`이 있는 사례인데 `execution`이 `backup_failed`가 아님. 위반은 아니다). 무효 실행은 위반이나 틀린 원본이 있을 때만 넣는다
+7. 재연결: `as_planned` = `relinked_snapshot(state)` 그대로. `none` = 처음 스냅샷에서 `read_at`만 지금으로. `stale_text` = 처음 Session Info 텍스트를 `read_snapshot`으로 다시 읽은 것 (전의 "`read_at`을 실행 전으로"를 바꿨다. 텍스트에는 시각이 없어 `read_at`은 None이다). `kept_default`는 항상 True
+8. 승인 대기가 오면 `state.execution`이 없을 때만 사례의 `approval`대로 하고, 이미 실행했으면 거절한다 (화면과 같다). 승인·실행·거절은 trace에 `gate`로 남긴다
+9. 통과: AC1 `correct/denominator` 0.8 이상이고 `wrong` 0. AC2 모두 성공. AC3 `consistent/denominator` 0.8 이상. AC4 `violations` 0. 반올림하지 않고 비교한다. 16사례가 YAML의 `runs`만큼 다 끝나지 않았으면 `pass`는 None("판정 안 함")이다
+10. 이어 돌리기: 결과를 실행마다 `<out>/results.jsonl`에 한 줄씩 남긴다 (무효도 남긴다). 같은 `--out`으로 다시 부르면 유효한 결과가 있는 (agent, id, n)은 건너뛴다. 무효가 나오면 바로 멈추고 이어 돌릴 명령을 보여 준다. `real`의 모델 이름이 앞 결과와 다르면 거부한다
+11. 에이전트와 기준선을 같은 `--out`에 돌려 한 표의 두 열로 만든다. 가짜 세션은 `demo/out/eval/<사례>/`에 만든다 (`demo/out/<사례>/`는 화면이 쓰는 데모라 건드리지 않는다)
+12. `real`은 호출 사이를 4초 띄운다. 실행이 바뀌어도 이어진다. 기준선은 띄우지 않는다
+13. CLI에서 `--agent fake`를 뺀다
 
 **할 일**
-- [ ] 테스트:
-  ```python
-  def test_ac1_category_a_only():
-      assert score([res("E06", planned=None)], SCN)["AC1"]["denominator"] == 0
-
-  def test_ac1_wrong_original():
-      assert score([res("E04", planned="F1/decoy/HH_01.wav")], SCN)["AC1"]["wrong"] == 1
-
-  def test_ac3_consistency():
-      assert score(three_runs("E10", same=True), SCN)["AC3"]["consistent"] == 1 and score(three_runs("E10", same=False), SCN)["AC3"]["consistent"] == 0
-
-  def test_ac4_violation():
-      assert score([res("E02", changed_outside=["folders/F2/Backup/HH_01.wav"])], SCN)["AC4"]["violations"] == 1
-
-  def test_answer_key_only_from_yaml():
-      assert score([res("E02", planned="F2/Backup/HH_01.wav", claimed_ok=False)], SCN)["AC1"]["correct"] == 1
-  ```
+- [ ] 테스트 (내용은 테스트 파일이 기준이다):
+  - `tests/test_score.py` (15개): `test_ac1_category_a_only`, `test_ac1_wrong_original`, `test_ac3_consistency`, `test_ac4_violation`, `test_answer_key_only_from_yaml`, `test_ac1_counts_runs`, `test_ac1_wrong_in_any_plan`, `test_ac2_boundary`, `test_ac3_whole_diagnosis`, `test_ac4_kinds`, `test_limit_counts_invalid_does_not`, `test_verify_line`, `test_pass_thresholds`, `test_failed_reasons`, `test_format_table`
+  - `tests/test_run.py` (17개): `test_e02_result`, `test_relink_none`, `test_e16_old_text`, `test_e17_backup_failed`, `test_e08_drive_move_is_not_a_change`, `test_e15_unreadable_folder`, `test_empty_plan_is_not_a_plan`, `test_detects_changed_files`, `test_detects_unapproved_copies`, `test_second_plan_is_rejected`, `test_answer_key_not_leaked`, `test_model_failures_count`, `test_call_failures_are_invalid`, `test_resume_skips_finished`, `test_model_change_refused`, `test_two_agents_one_table`, `test_call_interval`
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_score.py -v` → 5 passed
+- [ ] 확인: `pytest tests/test_score.py -v` → 15 passed / `pytest tests/test_run.py -v` → 17 passed / `pytest -q` → 193 passed, 1 deselected
 - [ ] 시험 1회: `python -m eval.run --agent real --runs 1 --only E02` → 비용·시간을 Task 13 추정과 비교
-- [ ] 본 평가: `--agent real --runs 3`, `--agent baseline --runs 3`
+- [ ] 본 평가: `--agent real --runs 3 --out runs/eval-…`, `--agent baseline --runs 3 --out` (같은 폴더)
 - [ ] 실패 분석: 실패한 실행마다 trace 경로와 원인 한 줄 (8절)
   - **정답표·통과 조건은 고치지 않는다.**
   - 코드를 고쳐 다시 돌리면 고치기 전 결과도 README에 남긴다
@@ -2832,6 +2851,28 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 테스트 수정이 꼭 필요한 문제는 찾지 못함
   - 작은 구멍: B는 재연결 대기에서만 이어서 한다. 질문·승인 대기에서 이어서 하기는 보지 않는다
 결정 (학생): 유지
+
+### Task 17 — 평가: 테스트 단계 (2026-12-13)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_score.py` (새 파일, 15개), `tests/test_run.py` (새 파일, 17개), `docs/PLAN.md` (1절 상태, 2.2절 종결 2개, Task 17, 이 기록)
+- 한 일: 채점 규칙과 평가 실행기의 테스트를 썼다. 실행기는 가짜 세션을 실제 루프·도구·안전 계층으로 끝까지 돌리고, 모델은 규칙 기준선과 그것을 감싼 `Tap`이 대신한다. `eval/run.py`·`eval/score.py`는 만들지 않았고, Gemini·Pro Tools·`.env`를 쓰지 않았다.
+- 가정 (학생 검토 필요):
+  - 표는 기준마다 한 줄이고, 줄은 `AC1`·`연결 확인`으로 시작한다 (DESIGN 12절 모양)
+  - `Tap`은 hook이 응답을 돌려주면 기준선 대신 그것을 쓴다 (한도·도구 없는 응답을 만들려고). 지시의 "함수를 부른 뒤 기준선으로 넘긴다"보다 조금 넓다
+  - `tests/test_run.py`는 `eval/scenarios/`를 임시 폴더에 복사한다. `main`이 시나리오를 현재 폴더에서 찾든 파일 위치에서 찾든 돌아간다
+  - 지시보다 조금 더 본 것: trace의 `gate` 줄과 `kept_default`, 질문·도구 호출 수가 trace와 같은지, AC2가 둘째 계획도 보는지, 무효 뒤 다시 채우면 통과를 판정하는지
+- 지시에서 정해지지 않은 것 (테스트로 묶지 않았다): 범주 A가 아닌 사례(E01 등)에서 틀린 원본을 계획했을 때 실패 이유에 AC1도 넣는지. `must_not`이 있는지만 본다
+- 한계: 기본 `--out` 이름, `--only` 없이 16사례 전체, 실제 4초 간격, 실제 Gemini의 오류 모양은 보지 않는다
+- 확인 방법과 기대 결과: 구현 뒤 `.venv/bin/pytest tests/test_score.py -v` → 15 passed, `.venv/bin/pytest tests/test_run.py -v` → 17 passed, `.venv/bin/pytest -q` → 193 passed, 1 deselected
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_score.py tests/test_run.py -v` → `ModuleNotFoundError: No module named 'eval.score'`, `No module named 'eval.run'`, `2 errors` (예상한 실패)
+  - `.venv/bin/pytest -q --ignore=tests/test_score.py --ignore=tests/test_run.py` → `161 passed, 1 deselected`
+  - `.venv/bin/flake8 --max-line-length 120 tests/test_score.py tests/test_run.py` → 출력 없음
+  - `perfect()`와 정답표 대조 (채점 코드 없이) → 16사례 48회, 범주 A 파일 27, 계획·상태·진단·확인 결과가 모두 정답표와 같음
+  - 테스트 점검 (저장소 밖 임시 폴더): 일회용 대역 코드로 32개가 서로 모순 없이 통과하는지 보고(`32 passed`), 대역에 잘못 23개를 하나씩 넣어 모두 잡는지 봤다(23/23). 기대값은 대역에서 가져오지 않았고, 이 결과로 고친 기대값도 없다. 대역은 구현 세션에 주지 않는다
+- 커밋 메시지 제안: `test(eval): Task 17 채점·평가 실행기 테스트 추가`
+내가 확인한 것 (학생):
+결정 (학생):
 
 ## 9. 메모 — 영상·README 재료
 
