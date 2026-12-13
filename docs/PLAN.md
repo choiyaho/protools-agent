@@ -1299,12 +1299,14 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_start_errors(tmp_path, monkeypatch):  # 이유 4가지 → 시작 안 함. 없는 폴더는 경고만 하고 시작
   def test_guides():  # 안내 3가지
   def test_other_questions(monkeypatch):  # connect_drive·other의 답이 도구 결과에. 모델의 글은 마크다운으로 해석하지 않는다
+  def test_new_run_keeps_inputs(no_last_run, tmp_path):  # 12/13 추가: [새 실행] 뒤 입력 8개(텍스트 경로 포함)와 데모 선택이 그대로
+  def test_resume_after_refresh(no_last_run):  # 12/13 추가: 새 세션에서 이어서 → 같은 실행, 승인·실행은 다시 안 함 → done
 
   # tests/test_tools.py
   def test_other_answer(two_cands):  # other의 choice·note가 data에, 상태는 그대로
   ```
 - [ ] 구현
-- [ ] 확인: `pytest tests/test_app.py -v` → 15 passed / `pytest -q` → 159 passed, 1 deselected / `streamlit run app.py` → 브라우저에서 아래 직접 확인
+- [ ] 확인: `pytest tests/test_app.py -v` → 17 passed / `pytest -q` → 161 passed, 1 deselected / `streamlit run app.py` → 브라우저에서 아래 직접 확인
 - [ ] 학생 직접 확인 (스크린샷은 영상 재료)
   - 데모 E02: 질문 → 승인 → 실행 → 재연결했어요
   - E06: 보류
@@ -2804,6 +2806,25 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 시작 화면: F11 오류가 해당 칸에서 떨어져 있음 / F12 긴 경로를 손으로 입력 / F13 1280×800에서 [시작]이 화면 아래 / F20 그림의 "빠짐"이 분홍, 실제 화면은 회색 / F24 따옴표 붙은 경로에 엉뚱한 오류 / F25 좁은 창에서 그림이 입력보다 먼저 나옴
   - 접근성: F17 페이지 언어가 `en` / F18 미리듣기에 이름이 없음
 - 커밋 메시지 제안: `feat(app): Task 16 Streamlit 화면 추가` → 커밋함 (f295bc2). 입력·실행 지키기와 모양 통일: `feat(app): 입력과 실행을 잃지 않게 하고 모든 화면을 iOS 모양으로 통일` → 커밋함 (a9c0b0e). 텍스트 경로 수정: `fix(app): 새 실행 뒤 Session Info 텍스트 경로가 지워지는 문제 수정`. 시작 화면: `feat(app): 시작 화면을 iOS 모양으로 바꾸고 리포트를 눌러서 여닫게 수정`. 끝난 화면 줄이기: `feat(app): 완료 화면을 줄이고 리포트를 접힌 트랙 시트로 표시`. 화면 강조: `feat(app): 빠진 파일을 트랙 위 클립으로 보이고 진행 기록을 실시간으로 표시`. 화면 다듬기: `style(app): 화면 색·배치·문장을 다듬고 새 실행 버튼 추가`
+내가 확인한 것 (학생):
+결정 (학생):
+
+### Task 16 — 화면: 테스트 추가 (입력과 실행 지키기, 2026-12-13)
+단계 보고 (Claude, 테스트 세션)
+- 바뀐 파일: `tests/test_app.py` (테스트 2개, fixture `no_last_run`), `docs/PLAN.md` (Task 16 테스트 목록·확인 개수 15 → 17·159 → 161, 이 기록)
+- 한 일: [새 실행] 뒤에 입력이 남는지(`test_new_run_keeps_inputs`)와 새로고침 뒤 이어서 끝낼 수 있는지(`test_resume_after_refresh`)를 본다. `no_last_run`이 앞뒤로 `st.cache_resource.clear()`를 부른다. 구현은 고치지 않았다.
+- 가정: "새로고침"은 새 `AppTest`를 여는 것으로 흉내 낸다. 브라우저의 실제 새로고침은 보지 않는다
+- 한계: 끝난 실행을 [마지막 실행 다시 보기]로 여는 것, 질문·승인 대기에서 이어서 하기, 두 탭에서 겹쳐 누르기는 보지 않는다
+- 확인 방법과 기대 결과: `.venv/bin/pytest tests/test_app.py -v` → 17 passed, `.venv/bin/pytest -q` → 161 passed, 1 deselected
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pytest tests/test_app.py -v` → `17 passed in 8.04s`
+  - `.venv/bin/pytest -q` → `161 passed, 1 deselected in 8.91s`
+  - `.venv/bin/flake8 --max-line-length 120 tests/test_app.py` → 출력 없음
+  - 옛 `app.py`로 새 테스트 2개만 실행 (저장소 밖 임시 폴더):
+    - 00cd6c3 → `2 failed`. 입력은 입력 방식이 처음 값으로 돌아가 텍스트 경로 칸이 없고(`KeyError: 'session_text_path'`), 새로고침은 `resume` 버튼이 없다
+    - a9c0b0e → `1 failed, 1 passed`. `session_text_path`만 빈칸이고 나머지 7개는 같다
+    - e323650 (지금 `app.py`) → `2 passed`
+- 커밋 메시지 제안: `test(app): 새 실행 뒤 입력 유지와 새로고침 뒤 이어서 하기 테스트 추가`
 내가 확인한 것 (학생):
 결정 (학생):
 

@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+import streamlit
 import yaml
 from streamlit.testing.v1 import AppTest
 from streamlit.testing.v1.element_tree import Radio
@@ -50,6 +51,14 @@ def trashed(monkeypatch):
     calls = []
     monkeypatch.setattr(safety.writeguard, "send2trash", calls.append)
     return calls
+
+
+@pytest.fixture
+def no_last_run():
+    """마지막 실행은 st.cache_resource에 있어 같은 프로세스의 다른 테스트로 넘어간다."""
+    streamlit.cache_resource.clear()
+    yield
+    streamlit.cache_resource.clear()
 
 
 # ---------------------------------------------------------------- 화면 다루기
@@ -393,3 +402,42 @@ def test_other_questions(monkeypatch):
     click(at, "answer")
     assert {"choice": link, "note": "2절부터"}.items() <= tool_result(at, 2)["data"].items()
     assert run_of(at).answers == [] and run_of(at).status == "finished"
+
+
+# ---------------------------------------------------------------- 12/13 추가: 입력과 실행 지키기
+
+def test_new_run_keeps_inputs(no_last_run, tmp_path):
+    d = demo("E02")
+    not_session_info = tmp_path / "memo.txt"
+    not_session_info.write_text("Session Info가 아닌 글", encoding="utf-8")
+    entered = {"input_mode": "text", "symptom": "하이햇이 안 나와요", "session_path": str(d / "session/SongE02/SongE02.ptx"),
+               "session_text_path": str(not_session_info), "folders": f"{d / 'folders/F1'}\n{d / 'folders/F2'}",
+               "limit_tool_calls": 33, "limit_questions": 4, "limit_seconds": 555}
+    at = open_app()
+    _fill(at, entered["session_path"], entered["folders"].splitlines(), "text", not_session_info)
+    for key in ("limit_tool_calls", "limit_questions", "limit_seconds"):
+        at.number_input(key=key).set_value(entered[key])
+    at.run()
+    click(at, "start")
+    assert final_status(run_of(at)) == "connect_failed"
+    click(at, "new_run")
+    assert "run" not in at.session_state and "resume" not in keys(at)
+    assert {key: at.get_by_key(key).value for key in entered} == entered
+
+    at = start_demo("E06")
+    pick(at, "choice", "모름")
+    click(at, "answer")
+    assert final_status(run_of(at)) == "hold"
+    click(at, "new_run")
+    assert at.selectbox(key="demo").value == "E06"
+
+
+def test_resume_after_refresh(no_last_run):
+    before = to_relink()
+    run_id, logged = run_of(before).wctx.run_id, gates(before)
+    at = open_app()  # 새 세션 = 새로고침
+    assert "run" not in at.session_state and {"resume", "start"} <= keys(at) and shown(at, "재연결이 필요합니다")
+    click(at, "resume")
+    assert run_of(at).wctx.run_id == run_id and gates(at) == logged  # 승인·실행을 다시 하지 않는다
+    press_relinked(at)
+    assert final_status(run_of(at)) == "done" and "undo" in keys(at)
