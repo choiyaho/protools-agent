@@ -49,6 +49,9 @@ MODES = {"ptsl": "Pro Tools에서 읽기 (PTSL)", "text": "Session Info 텍스�
 TITLES = {"running": "에이전트가 조사하고 있습니다", "waiting_human": "답이 필요합니다", "waiting_approval": "승인이 필요합니다",
           "waiting_relink": "재연결이 필요합니다"}
 ENDED = ("finished", "limit", "error")
+FORM = {"demo": MANUAL, "symptom": "", "session_path": "", "input_mode": "ptsl", "session_text_path": "", "folders": "",
+        "limit_tool_calls": 40, "limit_questions": 5, "limit_seconds": 600}  # 시작 화면의 위젯 key와 처음 값
+KEPT = ("run", "llm", "lock", "form", "undone")  # 새로고침한 뒤 실행을 이어 가는 데 필요한 것
 COLORS = {  # 파랑은 사람 차례, 나머지는 결과
     "done": "green", **dict.fromkeys(("waiting_human", "waiting_approval", "waiting_relink"), "blue"),
     **dict.fromkeys(("hold", "search_incomplete", "not_found", "out_of_scope", "limit", "link_unconfirmed"), "yellow"),
@@ -70,7 +73,16 @@ ENDINGS = {  # 무슨 일이 있었고 다음에 무엇을 할지. done은 endin
 # 에이전트가 도는 동안 앞 화면의 입력칸과 버튼을 남기지 않기, 진행 기록의 작은 글, 트랙의 클립, 종이 리포트,
 # 시작 화면의 트랙 그림과 iOS 설정 앱 모양의 묶음 목록(색 타일은 항목의 종류)
 STYLE = """<style>
-[data-testid=stBaseButton-primary]:not(:disabled) { color: #1b1d1f }
+[data-testid=stMain] :is([data-testid=stBaseButton-primary], [data-testid=stBaseButton-secondary]) {
+  min-height: 2.75rem; padding-inline: 1.25rem; background: #3a3e42; border-color: #3a3e42; font-weight: 600 }
+[data-testid=stMain] [data-testid=stBaseButton-secondary]:is(:hover, :focus-visible) {
+  background: #4a4f54; border-color: #4a4f54; color: #fff }
+[data-testid=stMain] [data-testid=stBaseButton-primary]:not(:disabled) {
+  background: #0a6fe8; border-color: #0a6fe8; color: #fff }
+[data-testid=stMain] [data-testid=stBaseButton-primary]:not(:disabled):is(:hover, :focus-visible) {
+  background: #085cc4; border-color: #085cc4 }
+[data-testid=stMain] h1:focus { outline: none }  /* 단계가 바뀌면 스크립트가 초점을 둔다. 누르는 것이 아니다 */
+[data-testid=stElementContainer]:has(> [data-testid=stHtml] > script) { display: none }
 [data-testid=stRadioOption][data-selected] > div > div > div { background: #1b1d1f }
 [data-testid=stMain] { font-variant-numeric: tabular-nums }
 [data-testid=stMain] ::selection { background: #7db7f0; color: #1b1d1f }
@@ -79,15 +91,16 @@ STYLE = """<style>
 [data-testid=stMain] :is(p, li) { text-wrap: pretty }
 [data-testid=stMain]:has(.st-key-log [data-testid=stSpinner])
   :is([data-stale=true], [data-testid=stLayoutWrapper]:not(:has([data-stale=false]))) { display: none }
-.st-key-log { background: #1b1d1f; border-radius: 4px; padding: 1.25rem }
+.st-key-log { background: #1b1d1f; border-radius: 1.25rem; padding: 1.25rem }
 .st-key-log li { font-size: 0.875rem; line-height: 1.6; margin-bottom: 0.75rem }
 .st-key-log li:last-child { animation: appear 0.25s ease-out }
-[data-testid=stHtml] ul.tracks { display: grid; gap: 2px; margin: 0; padding: 0; max-height: 15.5rem; overflow-y: auto }
+[data-testid=stHtml] ul.tracks { display: grid; gap: 2px; margin: 0; padding: 0; max-height: 15.5rem; overflow-y: auto;
+  border-radius: 1.25rem }
 [data-testid=stHtml] ul.tracks li { display: grid; grid-template-columns: 7rem 1fr; margin: 0; padding: 0;
   background: #1b1d1f; list-style: none }
 .tracks .track { padding: 0.875rem 0.75rem; background: #2f3235; overflow-wrap: anywhere }
 .clip, .clip .back { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem;
-  padding: 0.5rem 0.75rem; border: 1px dashed #a3a9af; border-radius: 2px }
+  padding: 0.5rem 0.75rem; border: 1px dashed #a3a9af; border-radius: 0.5rem }
 .clip { position: relative; margin: 4px; color: #a3a9af }
 .clip b { color: #e6e8ea; font-weight: 600; overflow-wrap: anywhere }
 .clip.ask { border-color: #7db7f0; color: #7db7f0 }
@@ -104,14 +117,14 @@ STYLE = """<style>
 @media (prefers-reduced-motion: reduce) { .clip .back { animation: appear 0.2s ease-out } }
 .report { container-type: inline-size; color: #1c2421; line-height: 1.5; word-break: keep-all }
 .report * { word-break: inherit }
-.report details { background: #dde5e0; border-radius: 4px }
+.report details { background: #dde5e0; border-radius: 1.25rem }
 .report summary { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.5rem;
   font-weight: 600; cursor: pointer; list-style: none }
 .report summary::-webkit-details-marker { display: none }
 .report summary::after { content: ""; width: 0.5rem; height: 0.5rem; border: solid #1c2421; border-width: 0 2px 2px 0;
   transform: translateY(-2px) rotate(45deg) }
 .report [open] summary::after { transform: translateY(2px) rotate(225deg) }
-.report summary:focus-visible { outline: 2px solid #7db7f0; outline-offset: 2px; border-radius: 4px }
+.report summary:focus-visible { outline: 2px solid #7db7f0; outline-offset: 2px; border-radius: 1.25rem }
 .report .face { padding: 1.25rem 1.5rem; border-top: 1px solid #c3cfc8 }
 .report .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.5rem; margin-bottom: 0.875rem }
 .report .head b { font-size: 1.375rem; font-weight: 700 }
@@ -145,8 +158,8 @@ STYLE = """<style>
   .report summary::after { transition: transform 0.2s ease-out }
   .lanes .play { animation: play 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards }
   .lanes .hole b { animation: appear 0.3s ease-out 1.1s backwards }
-  .st-key-start button { transition: transform 0.15s ease-out }
-  .st-key-start button:active { transform: scale(0.97) }
+  [data-testid^=stBaseButton-] { transition: transform 0.15s ease-out }
+  [data-testid^=stBaseButton-]:active { transform: scale(0.97) }
 }
 @keyframes play { from { transform: translateX(0) } }
 .st-key-home [data-testid=stHorizontalBlock] { flex-wrap: wrap; row-gap: 1.5rem }  /* 좁으면 그림 아래에 목록 */
@@ -164,22 +177,33 @@ STYLE = """<style>
 .st-key-home h1 { font-size: clamp(2.125rem, 3.4vw, 2.75rem); line-height: 1.2 }
 [class*=st-key-card] { padding: 0 1rem 0 3.625rem; background: #2f3235; border-radius: 1.25rem }
 [class*=st-key-card], .row { position: relative }
+[class*=st-key-group] { padding: 1rem 1.25rem; background: #2f3235; border-radius: 1.25rem }
+[class*=st-key-group] div:has(> [data-testid=stRadioOption]) { width: 100% }
+[data-testid=stRadioOption] [data-testid=stMarkdownContainer] { min-width: 0 }  /* 긴 경로가 묶음 밖으로 나가지 않게 */
+[class*=st-key-group] [data-testid=stRadioOption] { width: 100%; min-height: 2.75rem; margin: 0; padding: 0.5rem 0;
+  align-items: center }
+[class*=st-key-group] div:has(> [data-testid=stRadioOption]) + div { border-top: 1px solid #45494e }
+[class*=st-key-group] [data-testid=stRadioOption]:not([data-selected]) > div > div:first-child { border-color: #a3a9af }
+[class*=st-key-group] .stMarkdownBadge { display: inline-block; width: 1.5rem; max-width: none; margin-right: 0.25rem;
+  padding: 0; background: #5e5ce6 !important; border-radius: 0.375rem; color: #fff !important; font-weight: 600;
+  line-height: 1.5rem; text-align: center }
 [class*=st-key-card] > [data-testid=stElementContainer] { position: relative; width: 100%; padding: 0.8125rem 0;
   overflow: visible }
 .st-key-card_demo > [data-testid=stElementContainer] { padding: 0 }
 [class*=st-key-card] > * + *, .row + .row { border-top: 1px solid #45494e }
-[class*=st-key-card] [data-testid=stWidgetLabel] { min-height: 1.875rem; margin: 0 }
-[class*=st-key-card] [data-testid=stWidgetLabel] p { font-size: 1rem; font-weight: 600 }
-[class*=st-key-card] :is([data-testid$=RootElement], [data-testid$=InputContainer]) {
-  background: #232527; border-color: #232527; border-radius: 0.75rem; overflow: hidden }
-[class*=st-key-card] :is([data-testid$=RootElement], [data-testid$=InputContainer]):focus-within {
+:is([class*=st-key-card], [class*=st-key-group]) [data-testid=stWidgetLabel] { min-height: 1.875rem; margin: 0 }
+:is([class*=st-key-card], [class*=st-key-group]) [data-testid=stWidgetLabel] p { font-size: 1rem; font-weight: 600 }
+:is([class*=st-key-card], [class*=st-key-group]) :is([data-testid$=RootElement], [data-testid$=InputContainer]) {
+  background: #232527; border-color: #232527; overflow: hidden }
+:is([class*=st-key-card], [class*=st-key-group])
+  :is([data-testid$=RootElement], [data-testid$=InputContainer]):focus-within {
   border-color: #7db7f0 }
-[class*=st-key-card] :is(input, textarea, [data-testid=stNumberInputContainer] button) { background: none }
-.st-key-home [data-testid=stAlertContainer] { border-radius: 1rem }
+:is([class*=st-key-card], [class*=st-key-group])
+  :is(input, textarea, [data-testid=stNumberInputContainer] button) { background: none }
 [class*=st-key-card] [data-testid=stAlertContainer] { background: none; padding: 0 }
 :is(.st-key-demo [data-testid=stSelectbox], [class*=st-key-card] [data-testid=stNumberInput]) {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem }
-.st-key-demo [role=group] { width: auto; background: none; border-color: transparent; border-radius: 0.75rem }
+.st-key-demo [role=group] { width: auto; background: none; border-color: transparent }
 .st-key-demo [role=group]:focus-within { border-color: #7db7f0 }
 .st-key-demo input { text-align: right; color: #7db7f0; field-sizing: content }
 .st-key-demo svg { color: #7db7f0 }
@@ -196,11 +220,16 @@ STYLE = """<style>
   justify-content: space-between }
 [class*=st-key-card] [data-testid=stExpander] summary p { font-size: 1rem; font-weight: 600 }
 [class*=st-key-card] [data-testid=stExpanderDetails] { padding: 0.8125rem 0 }
-:is(.st-key-demo, .st-key-symptom, .st-key-session_path, .st-key-folders, .st-key-card_limits, .row)::before {
+:is(.st-key-demo, .st-key-symptom, .st-key-session_path, .st-key-folders, .st-key-card_limits, .st-key-card_resume,
+  .row)::before {
   content: var(--i); position: absolute; left: -2.625rem; top: 0.8125rem; display: grid; place-items: center;
   width: 1.875rem; height: 1.875rem; overflow: hidden; background: var(--c); color: #fff; border-radius: 0.5rem;
   font: 1.25rem/1 "Material Symbols Rounded"; font-feature-settings: "liga" }
-.st-key-card_limits::before { left: 1rem }
+:is(.st-key-card_limits, .st-key-card_resume)::before { left: 1rem }
+.st-key-card_resume > [data-testid=stElementContainer] { padding: 0.25rem 0 0; border: 0 }
+.st-key-card_resume > [data-testid=stElementContainer]:first-child { padding-top: 1rem }
+.st-key-card_resume > [data-testid=stElementContainer]:last-child { padding: 0.75rem 0 1rem }
+.st-key-card_resume { --i: "history"; --c: #0a6fe8 }
 .st-key-demo { --i: "library_music"; --c: #a646dc }
 :is(.st-key-symptom, .row.symptom) { --i: "hearing"; --c: #e8305a }
 :is(.st-key-session_path, .row.session) { --i: "graphic_eq"; --c: #5e5ce6 }
@@ -209,9 +238,7 @@ STYLE = """<style>
 .row { padding: 0.8125rem 0; min-height: 3.5rem }
 .row b { display: block; font-weight: 600; overflow-wrap: anywhere }
 .row span { display: block; font-size: 0.8125rem; line-height: 1.45; color: #b4babf; overflow-wrap: anywhere }
-.st-key-start button { min-height: 3.25rem; background: #0a6fe8; border-color: #0a6fe8; border-radius: 1rem;
-  color: #fff !important }
-.st-key-start button:is(:hover, :focus-visible) { background: #085cc4; border-color: #085cc4 }
+.st-key-start button { min-height: 3.25rem !important }
 .st-key-start button p { font-size: 1.0625rem; font-weight: 600 }
 </style>"""
 ss = st.session_state
@@ -233,6 +260,33 @@ def fresh(tag: tuple, **values) -> None:
         ss["fresh"] = tag
         for k, v in values.items():
             ss[k] = v
+
+
+@st.cache_resource
+def last_run() -> dict:
+    """마지막 실행을 서버 메모리에 둔다. 새로고침하면 세션 상태가 사라지기 때문이다. 앱을 끄면 함께 없어진다."""
+    # shortcut: 실행 하나를 모든 탭이 함께 쓴다 (혼자 쓰는 로컬 앱), 여러 사람이 쓰게 되면 사용자별로 나눈다
+    return {}
+
+
+def arrive(*step) -> None:
+    """단계가 바뀌면 화면을 맨 위로 올리고 제목에 초점을 둔다. 그래야 좁은 창에서도, 화면 읽기에서도 새 단계가 보인다.
+
+    이 앱의 유일한 스크립트다. step에는 앱이 만든 번호와 상태만 넣는다: 파일 이름이나 모델의 글은 넣지 않는다.
+    """
+    st.html("""<script>(() => {
+  const main = document.querySelector("[data-testid=stMain]"), step = %s, before = main.dataset.step;
+  main.dataset.step = step;
+  if (!before || before === step) return;
+  main.scrollTo(0, 0);
+  requestAnimationFrame(() => {
+    const title = main.querySelector("h1");
+    if (!title) return;
+    document.activeElement?.blur();
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+  });
+})()</script>""" % json.dumps("/".join(map(str, step))), unsafe_allow_javascript=True)
 
 
 # ---------------------------------------------------------------- 1. 시작
@@ -272,8 +326,30 @@ def start_screen() -> None:
         start_form()
 
 
+def resume_card() -> None:
+    """새로고침하기 전의 실행이 있으면 이어서 하게 한다."""
+    if not (kept := last_run().get("now")):
+        return
+    state = kept["run"]
+    end, undone = final_status(state), (kept.get("undone") or {}).get("trashed")
+    now = "복사본을 되돌림" if undone else TITLES.get(end) or _STATUS.get(end, end)
+    with st.container(key="card_resume", gap=None):
+        st.markdown(f"**{md(Path(state.config['session_path']).stem)}** · {md(now)}")
+        st.caption(md(state.config["symptom"]) + "  \n새로 시작하면 이 실행은 이어 갈 수 없습니다.")
+        if st.button("마지막 실행 다시 보기" if undone or state.status in ENDED else "하던 실행 이어서 하기",
+                     key="resume", width="stretch"):
+            with st.spinner("에이전트가 하던 일을 마치는 중"), kept["lock"]:  # 앞 탭에서 돌던 루프가 멈출 때까지
+                ss.update(kept)
+            st.rerun()
+
+
 def start_form() -> None:
+    resume_card()
+    for k, v in {**FORM, **ss.get("form", {})}.items():  # 끝난 실행에서 돌아오면 앞에 넣은 값으로 채운다
+        ss.setdefault(k, v)
     demos = {p.parent.name: p for p in sorted(Path("demo/out").glob("*/run_config.json"))}
+    if ss["demo"] not in demos:
+        ss["demo"] = MANUAL
     with st.container(key="card_pick", gap=None):
         demo = st.selectbox("진단할 세션", [MANUAL, *demos], key="demo",
                             format_func=lambda x: x if x == MANUAL else f"데모 {x}")
@@ -293,9 +369,9 @@ def start_form() -> None:
             errors = [f"데모 설정을 읽지 못했습니다: {type(e).__name__}: {e}"]
     with st.container(key="card_limits"), st.expander("한도 바꾸기"):
         config["limits"] = {
-            "tool_calls": st.number_input("도구 호출 한도", 1, value=40, key="limit_tool_calls"),
-            "questions": st.number_input("질문 한도", 0, value=5, key="limit_questions"),
-            "seconds": st.number_input("시간 한도(초)", 1, value=600, key="limit_seconds")}
+            "tool_calls": st.number_input("도구 호출 한도", 1, key="limit_tool_calls"),
+            "questions": st.number_input("질문 한도", 0, key="limit_questions"),
+            "seconds": st.number_input("시간 한도(초)", 1, key="limit_seconds")}
     st.caption("시작하면 증상과 답의 메모, 파일·폴더·트랙 이름이 Google Gemini로 전송됩니다. 오디오 파일은 보내지 않습니다.")
     why = st.empty()  # 시작하지 못한 이유는 누른 버튼 바로 위에
     if not st.button("시작", key="start", type="primary", width="stretch"):
@@ -308,6 +384,7 @@ def start_form() -> None:
     if errors:
         why.error("\n".join(f"- {md(e)}" for e in errors))
         return
+    ss["form"] = {k: ss[k] for k in FORM if k in ss}
     ss["llm"], ss["run"] = llm, start_run(config, Path("runs"))
     for k in ("notice", "relink_error", "undone"):
         ss.pop(k, None)
@@ -321,8 +398,8 @@ def manual_inputs() -> tuple[dict, list[str]]:
     text_path = None
     with st.container(key="card_session", gap=None):
         session = st.text_input("세션 파일 경로 (.ptx)", key="session_path", placeholder="~/Music/노래/노래.ptx").strip()
-        mode = st.segmented_control("입력 방식", ["ptsl", "text"], default="ptsl", required=True, key="input_mode",
-                                    format_func=MODES.get, width="stretch")
+        mode = st.segmented_control("입력 방식", ["ptsl", "text"], required=True, key="input_mode", format_func=MODES.get,
+                                    width="stretch")
         if mode == "ptsl":
             st.warning("먼저 Pro Tools에서 세션을 열고, Missing Files 창에서 Skip All을 고르세요. "
                        "기본 선택인 Automatically Find & Relink는 누르지 마세요.")
@@ -527,13 +604,14 @@ def question_card(state) -> None:
     st.markdown("## " + re.sub(r"(?<=\))(?=[가-힣])", "\u2060", md(q["question"])))  # "(파일)의"를 조사 앞에서 끊지 않게
     st.caption(md(f"빠진 파일 {item.get('name')} · 트랙 {item.get('track') or '모름'}"
                   + (f" · 찾은 후보 {total}개 중 {asked}개" if 0 < asked < total else "")))
-    cands = []
+    cands, marks = [], []
     if q["kind"] == "confirm_candidate":
         cands = [state.registry.get(c) for c in dict.fromkeys(q["listen"])]
+        marks = [f":blue-badge[{chr(65 + n)}] " if len(cands) > 1 else "" for n in range(len(cands))]
         for i in range(0, len(cands), 2):  # 둘씩 나란히: 번갈아 들으며 비교한다
-            for col, c in zip(st.columns(2, gap="medium"), cands[i:i + 2]):
-                with col:
-                    candidate(c)
+            for n, (col, c) in enumerate(zip(st.columns(2), cands[i:i + 2]), i):
+                with col, st.container(key=f"group_candidate_{n}", height="stretch"):
+                    candidate(c, marks[n])
         labels = [*(c["path"] for c in cands), NONE, UNKNOWN]
     elif q["kind"] == "connect_drive":
         if gone := [f for f in state.config["allowed_folders"] if not Path(f["path"]).is_dir()]:
@@ -544,13 +622,16 @@ def question_card(state) -> None:
         labels = [*(o for o in q["options"] if o.strip() != UNKNOWN), UNKNOWN]
     # 값은 순서다: 같은 글의 선택지가 있어도 섞이지 않고, 답에는 원래 글과 후보 ID를 쓴다
     ask = "원래 녹음을 골라 주세요" if cands else "답"
-    n = st.radio(ask, range(len(labels)), index=None, key="choice", format_func=lambda i: md(labels[i]))
-    picked = cands[n] if n is not None and n < len(cands) else None
-    basis, note = None, ""
-    if picked:
-        basis = st.radio("어떻게 확인했나요?", list(BASIS), index=None, key="basis", format_func=BASIS.get)
-    if picked or (q["kind"] == "other" and n is not None and labels[n] != UNKNOWN):
-        note = st.text_input("메모 (선택)", key="note")
+    with st.container(key="group_answer"):
+        n = st.radio(ask, range(len(labels)), index=None, key="choice", width="stretch",
+                     format_func=lambda i: spot(cands[i], marks[i]) if i < len(cands) else md(labels[i]))
+        picked = cands[n] if n is not None and n < len(cands) else None
+        basis, note = None, ""
+        if picked:
+            basis = st.radio("어떻게 확인했나요?", list(BASIS), index=None, key="basis", format_func=BASIS.get,
+                             width="stretch")
+        if picked or (q["kind"] == "other" and n is not None and labels[n] != UNKNOWN):
+            note = st.text_input("메모 (선택)", key="note")
     ready = n is not None and (picked is None or basis is not None)
     if not (st.button("답 보내기", key="answer", type="primary", disabled=not ready) and ready):
         return
@@ -569,9 +650,15 @@ def question_card(state) -> None:
     st.rerun()
 
 
-def candidate(c: dict) -> None:
+def spot(c: dict, mark: str) -> str:
+    """선택지의 글: 들은 카드와 같은 표시를 붙이고, 후보끼리 다른 끝부분을 굵게 한다."""
+    head = c["path"].removesuffix(c["rel"])
+    return f"{mark}:gray[{md(head)}]**{md(c['path'][len(head):])}**" if head != c["path"] else mark + md(c["path"])
+
+
+def candidate(c: dict, mark: str) -> None:
     f = c["facts"]
-    st.markdown(f"#### {md(c['folder_id'] + '/' + c['rel'])}")  # 후보끼리 다른 부분. 절대 경로는 아래 선택지에 있다
+    st.markdown(f"### {mark}{md(c['folder_id'] + '/' + c['rel'])}")  # 후보끼리 다른 부분. 절대 경로는 아래 선택지에 있다
     length = f"{f['samples'] / f['sample_rate']:.1f}초" if f.get("samples") and f.get("sample_rate") else "길이 모름"
     warned = ", ".join(WARNINGS.get(w, w) for w in (c["verdict"] or {}).get("warnings", []))
     if audio := preview_bytes(c["path"]):
@@ -594,10 +681,11 @@ def plan_card(state) -> None:
         basis = (state.registry.get(i["candidate_id"])["verdict"] or {}).get("basis")
         why = BASIS.get(basis["type"], basis["type"]) + (f" ({basis['note']})" if basis["note"] else "") \
             if basis else "파일 ID 일치"
-        st.markdown(f"#### {md(i['name'])}")
-        st.text(f"근거: {why}")
-        plain(f"원본\n{i['source']}\n\n복사할 곳\n{i['dest']}")
-        st.caption(f"항목 {i['item_id']} · 해시 {(i['sha256'] or '')[:8]}")
+        with st.container(key=f"group_{i['item_id']}"):
+            st.markdown(f"### {md(i['name'])}")
+            st.text(f"근거: {why}")
+            plain(f"원본\n{i['source']}\n\n복사할 곳\n{i['dest']}")
+            st.caption(f"항목 {i['item_id']} · 해시 {(i['sha256'] or '')[:8]}")
     if plan["excluded"]:
         st.text("뺀 항목\n" + "\n".join(f"- {e['item_id']}  {names(state).get(e['item_id'])}: {e['reason']}"
                                      for e in plan["excluded"]))
@@ -657,13 +745,15 @@ def relink_card(state) -> None:
     plain(str(recovery_dir(state.wctx)))
     if fake:
         st.caption("데모: 재연결을 흉내 냄 (실제 Pro Tools에 연결하지 않습니다)")
-    kept = st.radio("검색 조건을 기본값 그대로 두었나요?", ["예", "아니오"], index=None, key="kept_default", horizontal=True)
     new_text = ""
-    if error := ss.get("relink_error"):
-        st.error(md(f"세션을 다시 읽지 못했습니다: {error}"))
-        st.text("Pro Tools를 확인하고 다시 누르거나, 새로 내보낸 Session Info 경로를 넣으세요. "
-                "텍스트에는 내보낸 시각이 없어 결과는 \"확인 불가\"가 됩니다.")
-        new_text = st.text_input("새 Session Info 텍스트 경로", key="new_text_path").strip()
+    with st.container(key="group_relink"):
+        kept = st.radio("검색 조건을 기본값 그대로 두었나요?", ["예", "아니오"], index=None, key="kept_default",
+                        width="stretch")
+        if error := ss.get("relink_error"):
+            st.error(md(f"세션을 다시 읽지 못했습니다: {error}"))
+            st.text("Pro Tools를 확인하고 다시 누르거나, 새로 내보낸 Session Info 경로를 넣으세요. "
+                    "텍스트에는 내보낸 시각이 없어 결과는 \"확인 불가\"가 됩니다.")
+            new_text = st.text_input("새 Session Info 텍스트 경로", key="new_text_path").strip()
     if not (st.button("재연결했어요", key="relinked", type="primary", disabled=kept is None) and kept):
         return
     with st.spinner("세션을 다시 읽는 중"):
@@ -848,6 +938,7 @@ def ending(state, end: str) -> None:
     row = st.container(horizontal=True)
     if row.button("새 실행", key="new_run"):
         ss.pop("run", None)
+        last_run().clear()
         st.rerun()
     if state.execution is not None:
         undo_button(state, row)
@@ -857,10 +948,13 @@ st.set_page_config(page_title="Pro Tools 누락 미디어", layout="wide")
 st.html(STYLE)
 # Streamlit은 실행 중에 또 누르면 앞 스크립트가 끝나기 전에 새 스크립트를 함께 돌린다.
 # 한 번에 하나만 돌게 해서 승인·실행·루프가 겹치지 않게 한다. 기다린 쪽은 바뀐 상태를 보고 그린다
-with ss.setdefault("lock", threading.Lock()):
+with ss.setdefault("lock", threading.RLock()):
     if "run" in ss:
+        last_run()["now"] = {k: ss[k] for k in KEPT if k in ss}
+        arrive(ss["run"].wctx.run_id, ss["run"].status, (ss["run"].pending or {}).get("question_id"), bool(trashed()))
         with st.container(width=1240):
             run_screen(ss["run"])
     else:
+        arrive("start")
         with st.container(width=1240, key="home"):
             start_screen()

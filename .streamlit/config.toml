@@ -28,5 +28,6 @@ codeFont = "ui-monospace, 'SF Mono', Menlo, monospace"
 codeFontSize = "0.8125rem"
 headingFontSizes = ["2.125rem", "1.5rem", "1.125rem", "1rem", "1rem", "1rem"]
 headingFontWeights = [700, 600, 600, 600, 600, 600]
-baseRadius = "4px"
+baseRadius = "0.75rem"
+buttonRadius = "0.875rem"
 paddingTop = "2.5rem"
