@@ -162,7 +162,8 @@ def test_e02_result():
     log = trace(r)
     assert r["tool_calls"] == sum(x["kind"] == "tool_call" for x in log)
     assert r["questions"] == sum(x["kind"] == "tool_call" and x["tool"] == "ask_human" for x in log)
-    assert any(x["kind"] == "gate" for x in log)  # 승인·실행
+    gates = [json.dumps(x) for x in log if x["kind"] == "gate"]
+    assert len(gates) >= 2 and any('"executed"' in g for g in gates)  # 승인과 실행 결과
     assert [x["kept_default"] for x in log if x.get("event") == "relinked"] == [True]
     assert [p.name for p in keep.parent.iterdir()] == ["keep.txt"] and keep.read_text(encoding="utf-8") == "demo"
 
@@ -200,6 +201,7 @@ def test_empty_plan_is_not_a_plan():
     r = run("E06")
     assert any(x["kind"] == "tool_call" and x["tool"] == "propose_plan" for x in trace(r))
     assert (r["planned"], r["plans"], r["items"]) == (None, [], states("E06"))
+    assert r["confirmed"] == []  # 두 후보 모두 "모름"
 
 
 # ---------------------------------------------------------------- 파일 감시
@@ -374,6 +376,9 @@ def test_two_agents_one_table(use_llm, tmp_path):
     (ac1,) = [line for line in table.splitlines() if line.lstrip("| *").startswith("AC1")]
     assert "—" not in ac1  # 두 열이 모두 찼다
     assert str(tmp_path) not in table
+
+    assert main(["--agent", "baseline", "--runs", "1", "--only", "E02,E06", "--out", str(OUT)]) == 0
+    assert [(r["agent"], r["id"]) for r in rows()] == [("real", "E02"), ("baseline", "E02"), ("baseline", "E06")]
 
 
 def test_call_interval(use_llm, sleeps):
