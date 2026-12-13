@@ -8,6 +8,7 @@ import json
 import math
 import re
 import threading
+import time
 from html import escape
 from pathlib import Path
 
@@ -82,6 +83,7 @@ STYLE = """<style>
 [data-testid=stMain] [data-testid=stBaseButton-primary]:not(:disabled):is(:hover, :focus-visible) {
   background: #085cc4; border-color: #085cc4 }
 [data-testid=stMain] h1:focus { outline: none }  /* 단계가 바뀌면 스크립트가 초점을 둔다. 누르는 것이 아니다 */
+[data-testid=stMain]:focus-visible::before { content: none }  /* 화면 전체의 초점 테두리. 제목 윗부분을 덮는다 */
 [data-testid=stElementContainer]:has(> [data-testid=stHtml] > script) { display: none }
 [data-testid=stRadioOption][data-selected] > div > div > div { background: #1b1d1f }
 [data-testid=stMain] { font-variant-numeric: tabular-nums }
@@ -94,6 +96,9 @@ STYLE = """<style>
 .st-key-log { background: #1b1d1f; border-radius: 1.25rem; padding: 1.25rem }
 .st-key-log li { font-size: 0.875rem; line-height: 1.6; margin-bottom: 0.75rem }
 .st-key-log li:last-child { animation: appear 0.25s ease-out }
+.st-key-log:has([data-testid=stSpinner]) .st-key-steps {
+  flex-flow: column-reverse nowrap; justify-content: flex-start;  /* 거꾸로 쌓으면 브라우저가 맨 아래에 붙여 둔다 */
+  max-height: max(16rem, 100dvh - 22rem); overflow-y: auto; margin-left: -0.5rem; padding-left: 0.5rem }  /* 두 자리 번호 */
 [data-testid=stHtml] ul.tracks { display: grid; gap: 2px; margin: 0; padding: 0; max-height: 15.5rem; overflow-y: auto;
   border-radius: 1.25rem }
 [data-testid=stHtml] ul.tracks li { display: grid; grid-template-columns: 7rem 1fr; margin: 0; padding: 0;
@@ -112,9 +117,54 @@ STYLE = """<style>
 .clip .back { position: absolute; inset: -1px; border: 1px solid #7cc796; background: #7cc796; color: #1b1d1f;
   animation: relink 0.8s cubic-bezier(0.22, 1, 0.36, 1) }
 .clip .back b { color: inherit }
+.stage { --head: 7rem; padding: 1rem 0 0.75rem; background: #16181a; border-radius: 1.5rem }
+.stage .clock { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem;
+  margin: 0; padding: 0 1.25rem 0.75rem; font-size: 0.875rem; color: #b4babf }
+.stage .clock b { font-size: 1.5rem; font-weight: 600; color: #e6e8ea }
+.stage .clock b::before { content: counter(sec) "초"; counter-reset: sec var(--sec);
+  animation: clock calc(var(--end) * 1s) linear var(--t) forwards }
+.stage .deck { position: relative; overflow: hidden }
+[data-testid=stHtml] .stage ul.tracks { max-height: max(15.5rem, 100dvh - 28rem); border-radius: 0 }
+[data-testid=stHtml] .stage ul.tracks li { grid-template-columns: var(--head) 1fr; background: none }
+.stage .track { grid-row: 1 / span var(--rows, 1); background: color-mix(in srgb, var(--c) 38%, #2f3235);
+  font-weight: 600 }
+.stage .clip { min-height: 5rem; margin: 0.25rem 0.75rem; padding: 0.75rem 1rem; border: 2px dashed var(--c);
+  color: #b4babf }
+.stage .clip b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  font-size: 1.125rem; line-height: 1.5 }
+.stage li:only-child:not(:has(.take)) .clip { min-height: clamp(6rem, 26dvh, 15rem); padding-inline: 1.5rem }
+.stage li:only-child:not(:has(.take)) .clip b { font-size: 1.75rem }  /* 후보가 나오기 전에는 빈자리가 무대를 채운다 */
+.stage ul:has(> li:nth-child(5)) .clip { min-height: 3rem; padding-block: 0.375rem }  /* 여럿이면 한눈에 */
+.stage .clip:is(.found, .copied, .on) { border-style: solid; background: color-mix(in srgb, var(--c) 60%, #16181a);
+  color: #e6e8ea }
+.stage .clip.warn { border-color: #dfbd62; color: #dfbd62 }
+.stage .clip.bad { border-color: #f0877e; color: #f0877e }
+.stage .take { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem;
+  grid-column: 2; min-height: 2.75rem; margin: 0.125rem 0.75rem; padding: 0.375rem 1rem; border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--c) 22%, #16181a); color: #c9cdd1; font-size: 0.875rem }
+.stage .take b { font-weight: 600; color: #e6e8ea; overflow-wrap: anywhere }
+.stage .take:is(.fits, .sure) { background: color-mix(in srgb, var(--c) 60%, #16181a); color: #e6e8ea }
+/* 하나를 확인하면 나머지는 어둡게 */
+.stage li:has(.sure) .take.fits { background: color-mix(in srgb, var(--c) 22%, #16181a); color: #c9cdd1 }
+.stage .take.out b { text-decoration: line-through; color: #b4babf }
+.stage .take.new { animation: relink 0.5s cubic-bezier(0.22, 1, 0.36, 1) }
+.stage .more { grid-column: 2; margin: 0.25rem 1.75rem; font-size: 0.875rem; color: #b4babf }
+.stage .scrub { position: absolute; inset: 0 0 0 var(--head); border-left: 2px solid #fff; pointer-events: none;
+  transform: translateX(50%) }
+@media (max-width: 640px) { .stage { --head: 4.5rem } }
+.scope { margin-top: 1rem }
+.scope .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 1rem }
+.scope .row em { grid-area: 1 / 2 / 3; font-size: 0.875rem; font-style: normal; color: #b4babf }
+.scope .row em.done { color: #e6e8ea }
+.scope .row em.warn { color: #dfbd62 }
+@property --sec { syntax: "\\3c integer>"; inherits: false; initial-value: 0 } /* \\3c는 여는 꺾쇠. 그대로 쓰면 STYLE이 통째로 걸러진다 */
+@keyframes clock { from { --sec: 0 } to { --sec: var(--end) } }
+@keyframes scrub {  /* 손으로 훑듯이: 나아갔다가 조금 되돌아간다 */
+  0%, 100% { transform: translateX(3%) } 30% { transform: translateX(58%) } 46% { transform: translateX(36%) }
+  76% { transform: translateX(94%) } 88% { transform: translateX(72%) } }
 @keyframes relink { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
 @keyframes appear { from { opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { .clip .back { animation: appear 0.2s ease-out } }
+@media (prefers-reduced-motion: reduce) { :is(.clip .back, .stage .take.new) { animation: appear 0.2s ease-out } }
 .report { container-type: inline-size; color: #1c2421; line-height: 1.5; word-break: keep-all }
 .report * { word-break: inherit }
 .report details { background: #dde5e0; border-radius: 1.25rem }
@@ -156,6 +206,7 @@ STYLE = """<style>
 }
 @media (prefers-reduced-motion: no-preference) {
   .report summary::after { transition: transform 0.2s ease-out }
+  .stage .scrub { animation: scrub 7s ease-in-out var(--t) infinite }
   .lanes .play { animation: play 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards }
   .lanes .hole b { animation: appear 0.3s ease-out 1.1s backwards }
   [data-testid^=stBaseButton-] { transition: transform 0.15s ease-out }
@@ -175,7 +226,7 @@ STYLE = """<style>
 .lanes .play { position: absolute; inset: 0; background: rgb(22 24 26 / 0.6); border-left: 2px solid #fff;
   transform: translateX(57%) }
 .st-key-home h1 { font-size: clamp(2.125rem, 3.4vw, 2.75rem); line-height: 1.2 }
-[class*=st-key-card] { padding: 0 1rem 0 3.625rem; background: #2f3235; border-radius: 1.25rem }
+:is([class*=st-key-card], .scope) { padding: 0 1rem 0 3.625rem; background: #2f3235; border-radius: 1.25rem }
 [class*=st-key-card], .row { position: relative }
 [class*=st-key-group] { padding: 1rem 1.25rem; background: #2f3235; border-radius: 1.25rem }
 [class*=st-key-group] div:has(> [data-testid=stRadioOption]) { width: 100% }
@@ -444,7 +495,7 @@ def progress(state):
     st.subheader("에이전트가 한 일", anchor=False)
     if state.snapshot:
         st.caption("꺼진 검사: " + (md(", ".join(_checks_off(state.snapshot))) or "없음"))
-    log = st.empty()
+    log = st.container(key="steps").empty()
     log.markdown(numbered(history(state)))
     return log
 
@@ -509,6 +560,52 @@ def clip(state, item_id: str) -> tuple[str, str]:
     if run:
         return ("copied", "복사함, 재연결 전") if run["result"] == "copied" else ("bad", "복사하지 못함")
     return CLIPS[state.items[item_id]["state"]]
+
+
+def stage(state, drawn: set) -> None:
+    """도는 동안의 왼쪽. 시작 화면의 빈 클립 자리에 이 세션의 빠진 파일을 놓고, 찾은 후보를 그 아래 테이크로 쌓는다.
+
+    재생선은 찾는 동안 그 위를 오간다. 파형은 그리지 않는다: 실제 소리가 아닌데 실제처럼 보인다. drawn은 이미 그린 후보 ID다.
+    """
+    used, limits = state.counters, state.config["limits"]
+    spent = max(0.0, limits["seconds"] - (state.deadline - time.time()))
+    rows = []
+    for n, m in enumerate(state.snapshot["missing"] if state.items else []):
+        shape, text = clip(state, m["item_id"])
+        found = state.registry.all(m["item_id"])
+        takes = "".join(take(c, c["candidate_id"] not in drawn) for c in found[:5])
+        more = f'<span class="more">후보 {len(found) - 5}개 더</span>' if len(found) > 5 else ""
+        drawn.update(c["candidate_id"] for c in found)
+        color, height = LANES[(n + 2) % len(LANES)][0], 1 + min(len(found), 6)  # 클립 + 후보 5개 + "더"
+        rows.append(f'<li style="--c:{color};--rows:{height}"><span class="track">'
+                    f'{escape(m["track"] or "트랙 모름")}</span><div class="clip {shape}"><b>{escape(m["name"])}</b>'
+                    f'<span>{text}</span></div>{takes}{more}</li>')
+    if not rows:  # 아직 파일 이름을 모른다: 아는 것은 사용자가 적은 증상뿐이다
+        text = "빠진 파일 없음" if state.snapshot else "어느 파일인지 찾기 전"
+        rows = [f'<li style="--c:{LANES[2][0]}"><span class="track">증상</span><div class="clip">'
+                f'<b>{escape(state.config["symptom"])}</b><span>{text}</span></div></li>']
+    folders = ""
+    for f in state.config["allowed_folders"]:
+        seen = [i["folders"].get(f["id"]) for i in state.items.values()]
+        hits = sum(c["folder_id"] == f["id"] for i in state.items for c in state.registry.all(i))
+        tone, now = ("warn", "읽지 못한 곳이 있음") if "access_error" in seen else \
+            ("done", f"후보 {hits}개") if set(seen) - {"not_yet"} else ("", "검색 전")
+        folders += (f'<div class="row folder"><b>검색할 폴더 {escape(f["id"])}</b><span>{escape(f["path"])}</span>'
+                    f'<em class="{tone}">{now}</em></div>')
+    st.html(f'<div class="stage" style="--t:-{spent:.1f}s;--end:{limits["seconds"]}"><p class="clock"><b></b>'
+            f'<span>한도 {limits["seconds"]}초 · 도구 {used["tool_calls"]} / {limits["tool_calls"]}회 · '
+            f'질문 {used["questions"]} / {limits["questions"]}회</span></p>'
+            f'<div class="deck"><ul class="tracks" aria-label="찾고 있는 파일">{"".join(rows)}</ul>'
+            f'<div class="scrub" aria-hidden="true"></div></div></div><div class="scope">{folders}</div>')
+
+
+def take(c: dict, new: bool) -> str:
+    """후보 하나. 조사하면 색이 차고, 탈락하면 줄이 그어지고, 하나가 확인되면 나머지는 어두워진다."""
+    v = c["verdict"]
+    shape = "" if not v else "out" if v["blocked"] else "sure" if v["state"] in CONFIRMED else "fits"
+    text = VERDICTS.get(v["blocked"] or v["state"], "") if v else "조사 전"
+    return (f'<div class="take {shape}{" new" if new else ""}"><b>{escape(c["rel"])}</b>'
+            f'<span>{escape(c["folder_id"])} · {text}</span></div>')
 
 
 def told(sentence, *args) -> str:
@@ -883,14 +980,15 @@ def run_screen(state) -> None:
     if not over:  # 왼쪽은 사람이 할 일, 오른쪽은 에이전트가 한 일. 끝난 화면에는 기록을 두지 않는다 (12/13 학생 결정)
         todo, done = st.columns([3, 2], gap="large")
     if state.status == "running":
-        todo.text("사람이 확인할 일이 생기면 이 자리에 나옵니다.")
+        deck = todo.empty()
+        todo.caption("사람이 확인할 일이 생기면 이 자리에 나옵니다.")
+        drawn = {c["candidate_id"] for i in state.items for c in state.registry.all(i)}
         with done.container(key="log"):
             log = progress(state)
 
             def draw() -> None:
-                if state.items:
-                    with clips:
-                        tracks(state)
+                with deck:
+                    stage(state, drawn)
                 log.markdown(numbered(history(state)))
             with st.spinner("다음 할 일을 정하는 중"):
                 step_until_pause(state, Live(ss["llm"], draw))
