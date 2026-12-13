@@ -345,7 +345,7 @@ def resume_card() -> None:
 
 def start_form() -> None:
     resume_card()
-    for k, v in {**FORM, **ss.get("form", {})}.items():  # 끝난 실행에서 돌아오면 앞에 넣은 값으로 채운다
+    for k, v in FORM.items():
         ss.setdefault(k, v)
     demos = {p.parent.name: p for p in sorted(Path("demo/out").glob("*/run_config.json"))}
     if ss["demo"] not in demos:
@@ -938,6 +938,7 @@ def ending(state, end: str) -> None:
     row = st.container(horizontal=True)
     if row.button("새 실행", key="new_run"):
         ss.pop("run", None)
+        ss.update(ss.get("form", {}))  # 시작 화면을 앞에 넣은 값으로 채운다
         last_run().clear()
         st.rerun()
     if state.execution is not None:
