@@ -8,6 +8,7 @@ import re
 from collections import Counter
 
 from safety import checks
+from safety.execute import restored_path
 from safety.writeguard import recovery_dir, safe_write_run_file
 from tools.plan import CONFIRMED
 
@@ -125,6 +126,10 @@ def render_report(state) -> str:
         parts.append(["## 재연결 안내", "",
                       f"- 검색 위치: {_text(recovery_dir(state.wctx))}",
                       "- 검색 조건: 기본값(이름 + 파일 ID)을 그대로 둔다"])
+    if state.restore:
+        rows = ((i, _text(names.get(i, "")), r["result"], _text(r["reason"]), _text(restored_path(state, i) or "-"))
+                for i, r in state.restore["items"].items())
+        parts.append(["## 원래 자리 복원", "", *_table(("ID", "이름", "결과", "이유", "넣은 자리"), rows)])
     if state.links:
         rows = ((i["item_id"], _text(names.get(i["item_id"], "")), _LINK[i["result"]], _text(i["reason"]))
                 for i in state.links["items"])

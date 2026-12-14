@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from adapters.audiofile import file_sha256
+from adapters.ptsl import read_via_ptsl, refresh_files
 from safety.writeguard import backup_dir, safe_copy, safe_trash, safe_write_run_file
 
 _RAN = {"executing", "executed", "backup_failed", "partially_failed", "invalidated"}
@@ -83,8 +84,71 @@ def execute_plan(state) -> dict:
             continue
         c = safe_copy(src, Path(it["dest"]), state.wctx)
         items[it["item_id"]] = {"result": "copied" if c["ok"] else "failed", "reason": c["reason"]}
+        if c["ok"]:
+            state.wctx.restorable.add(_original(state, it["item_id"]))
     status = "executed" if all(r["result"] == "copied" for r in items.values()) else "partially_failed"
     return _finish(state, status, items)
+
+
+def _original(state, item_id: str) -> str:
+    return next(m["original_path"] for m in state.snapshot["missing"] if m["item_id"] == item_id)
+
+
+def restored_path(state, item_id: str) -> Path | None:
+    """이 실행이 원래 자리에 넣은 파일. 넣지 않았으면 None."""
+    p = Path(_original(state, item_id))
+    return p if str(p.resolve()) in state.wctx.recorded else None
+
+
+def restore_in_place(state) -> dict:
+    """사람 버튼 전용 (SPEC F13). 복구 폴더의 복사본을 원래 자리에 복사하고 Pro Tools가 다시 읽게 한다."""
+    if state.status != "waiting_relink" or not (state.execution or {}).get("copied"):
+        return {"ok": False, "reason": "not_executed"}
+    if state.config["input_mode"] != "ptsl":
+        return {"ok": False, "reason": "not_ptsl"}
+    session = state.plan["session"]
+    snap = read_via_ptsl(session["path"])  # 쓰기 전에: 같은 세션이 열려 있는지, 아직 빠져 있는지
+    if "error" in snap:
+        return {"ok": False, "reason": snap["error"], "detail": snap.get("detail")}
+    if _sha(session["path"]) != session["ptx_sha256"]:
+        return {"ok": False, "reason": "ptx_changed"}
+    todo = {i["item_id"]: i for i in state.plan["items"] if state.execution["items"][i["item_id"]]["result"] == "copied"}
+    record = {"plan_id": state.plan["plan_id"], "at": _now(), "targets": {i: _original(state, i) for i in todo}}
+    w = safe_write_run_file("restore.json", json.dumps(record, ensure_ascii=False, indent=2), state.wctx)
+    if not w["ok"]:  # 누른 기록 없이 쓰지 않는다
+        return {"ok": False, "reason": f"record_write_failed: {w['reason']}"}
+
+    ctx = replace(state.wctx, by_human=True)
+    online = {f["file_id"] for f in snap["online"]} - {None}
+    file_ids = {m["item_id"]: m["expected"].get("file_id") for m in state.snapshot["missing"]}
+    items, placed = {}, {}
+    for i, it in todo.items():
+        target = record["targets"][i]
+        if file_ids[i] in online:
+            items[i] = {"result": "skipped", "reason": "already_online"}
+        elif restored_path(state, i) and _sha(target) == it["sha256"]:  # 앞에서 넣었지만 연결하지 못한 파일
+            placed[i] = target
+        elif _sha(it["dest"]) != it["sha256"]:
+            items[i] = {"result": "failed", "reason": "copy_changed"}
+        else:
+            c = safe_copy(Path(it["dest"]), Path(target), ctx, op="restore")
+            if c["ok"]:
+                placed[i] = target
+            else:
+                skipped = c["reason"] in ("outside_session", "no_folder", "exists")
+                items[i] = {"result": "skipped" if skipped else "failed", "reason": c["reason"]}
+    if placed:
+        r = refresh_files(session["path"], list(placed.values()))
+        for i, target in placed.items():
+            good = target in r.get("ok", [])
+            items[i] = {"result": "restored" if good else "failed",
+                        "reason": "ok" if good else r.get("error", "refresh_failed")}
+    state.restore = {"ok": True, "items": items}
+    w = safe_write_run_file("restore.json", json.dumps({**record, "items": items}, ensure_ascii=False, indent=2),
+                            state.wctx)
+    if not w["ok"]:
+        state.restore["record_error"] = w["reason"]
+    return state.restore
 
 
 def undo_copies(state) -> dict:
@@ -96,6 +160,7 @@ def undo_copies(state) -> dict:
     for it in state.plan["items"]:
         if state.execution["items"].get(it["item_id"], {}).get("result") != "copied":
             continue
-        ok = safe_trash(Path(it["dest"]), ctx)["ok"]
+        paths = [p for p in (restored_path(state, it["item_id"]), Path(it["dest"])) if p]
+        ok = all([safe_trash(p, ctx)["ok"] for p in paths])  # 하나가 실패해도 나머지는 옮긴다
         out["trashed" if ok else "skipped"].append(it["item_id"])
     return out

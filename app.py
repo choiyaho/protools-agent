@@ -1,6 +1,6 @@
 """Streamlit 화면 (PLAN Task 16). 저장소 루트에서 `streamlit run app.py --server.address localhost`로 연다.
 
-파일을 쓰지 않는다: 복사는 approve → execute_plan, 되돌리기는 undo_copies, 기록은 trace·render_report가 한다.
+파일을 쓰지 않는다: 복사는 approve → execute_plan, 원래 자리 복원은 restore_in_place, 되돌리기는 undo_copies, 기록은 trace·render_report가 한다.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from adapters.ptsl import read_via_ptsl
 from agent.llm import LLM, RealLLM
 from agent.loop import resume, start_run, step_until_pause
 from agent.report import _LINK, _STATUS, _checks_off, final_status, render_report
-from safety.execute import approve, execute_plan, undo_copies
+from safety.execute import approve, execute_plan, restore_in_place, undo_copies
 from safety.writeguard import backup_dir, recovery_dir, run_dir
 from tools.plan import CONFIRMED
 
@@ -37,9 +37,14 @@ VERDICTS = {"condition_match": "조건이 맞음", "identity": "파일 ID 일치
             "B1": "길이나 포맷이 다름", "B2": "클립보다 짧음", "human": "사람이 아니라고 답함"}
 STEPS = {"read_session": "세션 읽기", "list_candidates": "후보 목록 보기", "ask_human": "사용자에게 질문",
          "propose_plan": "복사 계획 만들기", "verify_links": "연결 확인", "finish": "마무리"}
-GATES = {"approve": "승인", "execute": "복사", "reject": "거절", "undo": "되돌리기"}
+GATES = {"approve": "승인", "execute": "복사", "reject": "거절", "undo": "되돌리기", "restore": "연결"}
 REASONS = {"source_changed": "승인한 뒤 원본이 바뀜", "ptx_changed": "승인한 뒤 세션 파일이 바뀜",
-           "exists": "같은 이름의 파일이 이미 있음", "hash_mismatch": "복사본의 내용이 원본과 다름"}
+           "exists": "같은 이름의 파일이 이미 있음", "hash_mismatch": "복사본의 내용이 원본과 다름",
+           "outside_session": "원래 자리가 세션 폴더 밖임", "no_folder": "원래 폴더가 없음",
+           "copy_changed": "복구 폴더의 복사본이 바뀌었거나 없음", "refresh_failed": "파일은 넣었지만 Pro Tools가 연결하지 못함",
+           "timeout": "Pro Tools가 응답하지 않음. 열린 창이 있는지 확인하세요", "connect_failed": "Pro Tools에 연결하지 못함",
+           "no_session": "Pro Tools에 열린 세션이 없음", "wrong_session": "Pro Tools에 다른 세션이 열려 있음",
+           "read_failed": "세션을 읽지 못함"}
 CLIPS = {  # 빠진 항목의 상태 → 클립의 모양(STYLE의 class)과 글
     "unsearched": ("", "빠짐"), "needs_human": ("ask", "확인 필요"), "hold": ("warn", "판정 보류"),
     "not_found": ("warn", "찾지 못함"), "search_incomplete": ("warn", "검색 미완료"),
@@ -679,14 +684,16 @@ def app_event(d: dict, call: dict) -> str:
             text = ", ".join(f"{x['candidate_id']} " + ("아니다" if x["verdict"] == "deny" else f"맞다, {BASIS[x['basis']]}"
                              + (f" (메모: {x['note']})" if x.get("note") else "")) for x in a["answers"])
     elif event == "relinked":
-        name, text = "사용자가 재연결함", "검색 조건 기본값 유지" if d["kept_default"] else "검색 조건을 바꿈"
+        name = "연결을 다시 읽음" if d["kept_default"] is None else "사용자가 재연결함"
+        text = {None: "앱이 원래 자리에 넣고 연결함", True: "검색 조건 기본값 유지", False: "검색 조건을 바꿈"}[d["kept_default"]]
     elif event is None:  # 계획이 어떻게 됐는지 모델에 알린 줄
         name, text = "계획 결과를 에이전트에 알림", _STATUS.get(d["plan_status"], d["plan_status"])
     else:
         name = {"approve": "사용자가 승인함", "execute": "앱이 계획을 실행함", "reject": "사용자가 거절함",
-                "undo": "사용자가 복사본을 되돌림"}[event]
-        bad = None if d.get("ok", True) else d["reason"]
-        text = {"execute": f"파일 {d.get('copied')}개 복사", "undo": f"휴지통으로 {len(d.get('trashed', []))}개"}.get(event, "")
+                "undo": "사용자가 복사본을 되돌림", "restore": "사용자가 원래 자리 연결을 누름"}[event]
+        bad = None if d.get("ok", True) else REASONS.get(d["reason"], d["reason"])
+        text = {"execute": f"파일 {d.get('copied')}개 복사", "undo": f"휴지통으로 {len(d.get('trashed', []))}개",
+                "restore": f"파일 {sum(r['result'] == 'restored' for r in d.get('items', {}).values())}개 연결"}.get(event, "")
     return f"**{name}**" + (f"  \n:red[{md(bad)}]" if bad else f"  \n{md(text)}" if text else "")
 
 
@@ -805,7 +812,7 @@ def plan_card(state) -> None:
 def gate(state, event: str, result: dict) -> dict:
     """사람이 누른 앱 단계를 trace에 남긴다. 실패하면 이유를 다음 화면에 보인다."""
     state.trace.log("gate", event=event, **result)
-    ss["notice"] = None if result.get("ok", True) else f"{GATES[event]}하지 못했습니다: {result['reason']}"
+    ss["notice"] = None if result.get("ok", True) else f"{GATES[event]}하지 못했습니다: {REASONS.get(result['reason'], result['reason'])}"
     return result
 
 
@@ -836,6 +843,8 @@ def trashed() -> list:
 def relink_card(state) -> None:
     fake = state.config["input_mode"] == "fake"
     fresh((state.wctx.run_id, "relink"), kept_default=None, new_text_path="")
+    if state.config["input_mode"] == "ptsl":
+        restore_button(state)
     st.markdown("## Pro Tools에서 재연결하세요")
     st.text("재연결 창에서 아래 폴더를 검색 위치로 고르고, 검색 조건은 기본값(이름 + 파일 ID)을 그대로 두세요. "
             "Missing Files 창이 뜨면 Skip All을 고르세요.")
@@ -864,6 +873,34 @@ def relink_card(state) -> None:
         ss["relink_error"] = None
         resume(state, {"type": "relinked", "kept_default": kept == "예", "snapshot": snap})
     st.rerun()
+
+
+def restore_button(state) -> None:
+    """[원래 자리에 넣고 연결] (SPEC F13). 모두 연결되면 바로 확인으로 가고, 아니면 이유와 수동 안내를 보인다."""
+    st.markdown("## 앱이 연결하기")
+    st.text("파일이 원래 있던 자리에 복사본을 넣고 Pro Tools가 다시 읽게 합니다. 그 자리에 파일이 이미 있으면 건드리지 않고, "
+            "세션은 저장하지 않습니다. 원래 자리가 세션 폴더 밖이면 아래 방법으로 직접 재연결하세요.")
+    for i, r in ((state.restore or {}).get("items") or {}).items():
+        if not _linked(r):
+            st.markdown(f":yellow[{md(names(state).get(i))}: 연결하지 못함]  \n"
+                        f"{md(REASONS.get(r['reason'], r['reason'].removeprefix('io_error: ')))}")
+    if not st.button("원래 자리에 넣고 연결", key="restore", type="primary"):
+        return
+    with st.spinner("원래 자리에 넣고 연결하는 중"):
+        r = gate(state, "restore", restore_in_place(state))
+        if r["ok"] and all(map(_linked, r["items"].values())):
+            snap = read_via_ptsl(state.config["session_path"])
+            if "error" in snap:
+                state.trace.log("error", event="relink_read", error=snap["error"], detail=snap.get("detail"))
+                ss["relink_error"] = f"{snap.get('detail') or ''} ({snap['error']})"
+            else:
+                ss["relink_error"] = None
+                resume(state, {"type": "relinked", "kept_default": None, "snapshot": snap})
+    st.rerun()
+
+
+def _linked(r: dict) -> bool:
+    return r["result"] == "restored" or r["reason"] == "already_online"
 
 
 def undo_button(state, row) -> None:

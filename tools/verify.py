@@ -10,6 +10,7 @@ from pathlib import Path
 
 from adapters.ptsl import read_via_ptsl
 from adapters.sessiontext import same
+from safety.execute import restored_path
 
 
 def _same_path(a: str, b: str) -> bool:
@@ -43,7 +44,7 @@ def _unusable(state, snap: dict | None) -> str | None:
     return "복사하기 전에 읽은 정보" if stale else None
 
 
-def _check(item: dict, files: list[dict], copy: str | None) -> tuple[str, str]:
+def _check(item: dict, files: list[dict], copy: str | None, restored: Path | None) -> tuple[str, str]:
     fid = item["expected"].get("file_id")
     hits = [f for f in files if fid and f["file_id"] == fid] or [f for f in files if same(f["name"], item["name"])]
     if len(hits) != 1:
@@ -54,6 +55,8 @@ def _check(item: dict, files: list[dict], copy: str | None) -> tuple[str, str]:
         return "other_file", "이 실행이 복사하지 않은 파일에 연결됨"
     if _same_path(hits[0]["path"], copy):
         return "planned", "계획한 복사본에 연결됨"
+    if restored and _same_path(hits[0]["path"], str(restored)):
+        return "planned", "원래 자리에 넣은 복사본에 연결됨"
     return "other_file", "계획한 복사본이 아닌 파일에 연결됨"
 
 
@@ -70,7 +73,8 @@ def verify_links(state, source: str) -> dict:
               if str(Path(i["dest"]).resolve()) in state.wctx.recorded}  # 이 실행이 실제로 만든 복사본만
     items = []
     for m in state.snapshot["missing"]:
-        result, why = ("unverifiable", reason) if reason else _check(m, files, copies.get(m["item_id"]))
+        result, why = ("unverifiable", reason) if reason else _check(
+            m, files, copies.get(m["item_id"]), restored_path(state, m["item_id"]))
         items.append({"item_id": m["item_id"], "result": result, "reason": why})
     state.links = {"items": items, "pro_tools_id_condition":
                    state.kept_default is True and any(i["result"] == "planned" for i in items)}
