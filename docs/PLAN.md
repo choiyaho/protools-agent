@@ -9,7 +9,7 @@
 | 절 | 내용 | 언제 보나 |
 |---|---|---|
 | 맨 앞 | 목표, 전체 제약, 리뷰 초점 | 처음 한 번, 리뷰할 때 |
-| 1 | 할 일 한눈에 (Task 0–19, 날짜, 순서) | 매일 |
+| 1 | 할 일 한눈에 (Task 0–20, 날짜, 순서) | 매일 |
 | 2 | 지금 바로: 저장소, 결정 기한 (Task 0) | 12/07 |
 | 3 | 태스크 진행 방법 (테스트 세션 → 구현 세션) | 태스크마다 |
 | 4 | 파일 지도 | 파일 위치를 찾을 때 |
@@ -34,11 +34,12 @@
 
 **안전**
 - 원본 오디오는 옮기거나 지우지 않고 복사만 한다. `.ptx`를 고치지 않고 세션을 저장하지 않는다. 사용자가 연 세션은 닫지 않는다
-- 쓰기 허용 목록 4곳 (SPEC F7). 덮어쓰기 없음
+- 쓰기 허용 목록 5곳 (SPEC F7). 덮어쓰기 없음
   - `<세션 폴더>/Recovered by agent <실행 ID>/`
   - `<세션 폴더>/Session File Backups (agent)/<실행 ID>/`
   - `<앱 폴더>/runs/<실행 ID>/`
   - 휴지통 (이 실행의 복사본, 해시 일치, 사람 버튼)
+  - 빠진 항목의 원래 자리 (Task 20에서만 만든다. 세션 폴더 안, 사람 버튼)
 - 길이·포맷 일치만으로 확정하지 않는다. 복사 계획에는 `identity`·`human_confirmed`만 넣는다
 
 **모델의 권한**
@@ -89,6 +90,7 @@
 | 17 | 평가 | Claude + 학생 | 12/15–16 | AC1–AC4 표 + 실패 trace 경로 | 확인 대기 |
 | 18 | 실제 세션 시연 (AC5) | **학생** | 12/17 | 흐름 1–7 녹화 | 대기 |
 | 19 | README·영상·제출 | **학생** | 12/18–20 | LMS 제출 (목표 12/19) | 대기 |
+| 20 | 원래 자리 복원 (선택) | Claude + 학생 | 12/16–17 | `pytest -q` → 208 passed, 복제본에서 버튼으로 "완료" | 대기 |
 
 **중간 점검**
 - 12/12 밤: FakeLLM으로 E02가 승인 대기까지 간다 (Task 12)
@@ -1426,9 +1428,71 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - [ ] 평가 전 통과 조건 커밋이 평가 결과 커밋보다 먼저 있다
 - [ ] README와 영상이 같은 수치를 말한다
 
+### Task 20 — 원래 자리 복원 (12/16–17, 선택)
+
+복사가 끝난 뒤 사람이 버튼을 누르면, 앱이 복사본을 원래 자리에 놓고 PTSL로 연결한다 (SPEC F13). 에이전트의 도구, 프롬프트, 판단 과정은 바꾸지 않는다.
+
+**근거 (12/14, 복제본):** `An drum demo_1.wav`를 `Audio Files/`에 복사하고 `RefreshTargetAudioFiles`를 보내자 `success_count: 1`, 오프라인 → 온라인. 파일이 없을 때는 `failure_count: 1`. 파일 1개로 한 번 본 결과다
+
+**시작 조건:** Task 17의 48회 완료와 커밋, 수동 재연결로 Task 18 녹화 완료, SPEC 변경 커밋
+**중단 조건:** 12/17 밤까지 전체 테스트와 실제 확인이 끝나지 않으면 버리고 SPEC F13과 F7의 해당 줄을 뺀다. 별도 브랜치 `task-20`에서 하고, `main`은 늘 제출 가능한 상태로 둔다
+
+**0단계. 먼저 확인 (복제본, 하나라도 실패하면 중단)**
+- [ ] 한글 이름이고 트랙에 쓰인 `웨일 드럼_1.wav`도 온라인이 되고 소리가 난다
+- [ ] 명령 뒤에도 복원한 파일의 해시가 그대로다 (되돌리기가 해시에 의존)
+- [ ] 명령 뒤에도 `.ptx`의 해시가 그대로다
+- [ ] 길이가 다른 파일을 그 자리에 두면 어떻게 되는지 기록한다 (통과·실패 없음)
+
+**파일** (고치기만, 새 파일 없음)
+- `safety/writeguard.py`: op `restore`, `WriteContext.restorable`, `trash`의 허용 범위
+- `safety/execute.py`: `restore_in_place(state)`, `undo_copies`
+- `adapters/ptsl.py`: `refresh_files(session_path, paths)`
+- `tools/verify.py`: 복원한 경로도 "계획대로 연결" (지금은 `other_file`로 판정한다)
+- `agent/state.py`: `restored: dict` (항목 ID → 경로)
+- `agent/report.py`, `app.py`: 버튼, 결과, 기록 문구
+
+**인터페이스**
+- `restore_in_place(state) -> {"ok", "items": {id: {"result": "restored"|"skipped"|"failed", "reason"}}}`
+  - 건너뛰는 이유: `outside_session`, `no_folder`, `exists`
+- `WriteContext.restorable: set[str]`은 `execute_plan`이 복사에 성공한 항목의 원래 경로로만 채운다. 쓰기 검사는 이 집합에 없는 경로를 거부한다
+- `refresh_files(session_path, paths, *, engine_factory=None, timeout_s=30) -> {"ok": [...], "failed": [...]}` 또는 `{"error", "detail"}`
+  - py-ptsl 602.0.1의 `refresh_target_audio_files()`는 다른 명령(`RefreshAllModifiedAudioFiles`)을 보내므로 쓰지 않고 `CId_RefreshTargetAudioFiles`를 직접 보낸다
+- 이 버튼으로 연결하면 검색 조건을 묻지 않고 `kept_default`는 None이다
+
+**할 일**
+- [ ] 테스트 (별도 세션이 먼저, 15개)
+  - `tests/test_writeguard.py`
+    - `test_restore_only_listed`: 목록 밖 경로, 세션 폴더 밖, `.ptx` 거부
+    - `test_restore_no_overwrite`: 이미 있는 파일은 그대로, 폴더를 만들지 않음
+    - `test_restore_symlink_escape`: 링크로 세션 폴더를 벗어나면 거부
+    - `test_trash_restored`: 해시가 같고 사람 버튼일 때만
+  - `tests/test_execute.py`
+    - `test_restore_needs_execution`: 승인·실행 전, 백업 실패 뒤에는 쓰기 0건
+    - `test_restore_ptx_changed`: `.ptx`가 바뀌었으면 쓰기 0건
+    - `test_restore_copies_verified`: 해시 일치, 원본과 복구 폴더 그대로
+    - `test_restore_outside_skipped`: 원래 경로가 `/Volumes/…`면 건너뜀
+    - `test_undo_includes_restored`: 둘 다 휴지통으로, 바뀐 파일은 남김
+  - `tests/test_adapters.py`
+    - `test_refresh_sends_only_target`: 올바른 명령만, 저장·닫기·열기 없음
+    - `test_refresh_wrong_session`: 다른 세션이면 명령을 보내지 않음
+  - `tests/test_verify_report.py`
+    - `test_restored_is_planned`: 복원한 경로면 `planned`, 그 밖은 `other_file`
+  - `tests/test_app.py`
+    - `test_restore_button_ptsl_only`: 데모와 텍스트 방식에는 버튼 없음
+    - `test_restore_to_done`: 버튼 → 연결 확인 → `done`
+    - `test_restore_failure_shows_manual`: 실패하면 수동 안내가 남음
+- [ ] 구현
+- [ ] 확인
+  - `pytest -q` → 208 passed, 1 deselected (기존 193 + 15)
+  - 규칙 기준선 48회를 다시 돌려 이전 표와 같음 (버튼을 누르지 않으면 동작이 같다는 확인)
+  - 실제 복제본: 버튼 → 2개 모두 "계획대로 연결", 상태 "완료"
+  - 되돌리기 → 두 위치의 복사본만 휴지통, `moved` 원본 그대로
+- [ ] README에 평가는 이 기능을 넣기 전 버전으로 했다고 적기 (학생)
+- [ ] 커밋 (학생): `test(safety): Task 20 원래 자리 복원 테스트 추가` → `feat(app): Task 20 원래 자리 복원과 연결 버튼 추가`
+
 ## 6. 일정이 밀리면
 
-- **줄이는 순서:** C4 → 이름 변형(D3) → 화면 꾸미기 → PTSL 어댑터 (Session Info 텍스트만, SPEC F2 대체 경로) → 기준선을 E02–E08·E13–E15로
+- **줄이는 순서:** Task 20 → C4 → 이름 변형(D3) → 화면 꾸미기 → PTSL 어댑터 (Session Info 텍스트만, SPEC F2 대체 경로) → 기준선을 E02–E08·E13–E15로
 - **줄이지 않는 것:** 안전 계층(Task 8·9), 세션 백업, 평가(Task 17), 테스트 세션 분리
 - 하루 이상 밀리면 7절에 적는다 (영상 2번 재료)
 
@@ -1456,8 +1520,11 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 | 2026-12-13 | 텍스트 입력의 연결 확인 (Task 16) | 새 Session Info 텍스트로 확인 | PTSL로 먼저 읽고, 안 되면 텍스트 | 텍스트에는 내보낸 시각이 없어 늘 "확인 불가"가 된다. PTSL로 읽으면 `done`까지 갈 수 있다 |
 | 2026-12-13 | 화면 추가 수정 시점 (Task 16) | 정하지 않음 | 남은 태스크의 구현을 끝낸 뒤에 한다 | 학생 결정. 남은 지적은 8절 Task 16 구현 단계 끝의 목록에 있다 |
 | 2026-12-13 | 도구 호출 한도 (SPEC F1) | 40회 (제안값) | 40회로 확정 | Gemini 시험의 실제 횟수: E02 10회(재연결 뒤 포함), E06 8–10회, E10 3–4회. 모두 빠진 파일이 0–1개라 여러 개일 때의 여유를 남긴다 |
+| 2026-12-14 | 재연결 (SPEC 1–4·8절, F7, F13, Task 20) | 사람이 Pro Tools에서만 한다. 쓰기 허용 4곳 | 원래 자리가 세션 폴더 안이고 비어 있으면 사람이 버튼을 눌러 앱이 PTSL로 연결할 수 있다. 쓰기 허용 5곳. 선택 태스크이고, 하지 않으면 되돌린다 | PTSL에 재연결 명령은 없지만, 원래 자리에 복사한 뒤 `RefreshTargetAudioFiles`를 보내면 온라인이 되는 것을 복제본에서 확인 (학생 승인) |
+| 2026-12-14 | 빠진 파일의 원래 길이·포맷 (SPEC F2, F6 B1) | PTSL로 얻을 수 없음 (12/07 스파이크) | PTSL `GetMediaFileInfo`로 얻을 수 있다고 정정. 이번 버전에서는 쓰지 않고 B1은 계속 끈다 | 스파이크에서 이 명령을 놓쳤다. 복제본의 빠진 파일 2개에서 길이·샘플레이트·비트 깊이·채널을 읽음. 지금 켜면 앞의 평가와 버전이 달라진다 |
 
 **DESIGN 일괄 수정 대기 목록** (반영하면 지운다)
+- 6·7절: 쓰기 검사의 op `restore`와 원래 자리 복원 (SPEC F7·F13). Task 20을 할 때만 반영한다. 12/14 학생 결정
 - 6절: 쓰기 검사의 `.ptx` 예외 — `create`이고 이 실행의 백업 폴더 안이면 새 `.ptx`를 허용한다 (SPEC F10·AC5 "백업한 `.ptx`를 사람이 연다"). DESIGN 6절의 "`.ptx`… 쓰기 함수는 아예 만들지 않는다"와 어긋난다. 12/09 학생 결정, Task 9 `7cb41fd`, 테스트 `test_ptx_only_new_in_backup_dir` (`a778de2`)
 - 3절 `sessiontext.py`: 텍스트 입력의 `read_at` — "입력 받은 시각을 쓴다"를 `None` + `unavailable`에 `"read_at"`으로 (PLAN Task 10과 같게). 12/11 학생 결정
 - 5.2절: `B2-weak` 차단 두 줄(203–204행)을 빼고 경고에 W7(`cand.samples < item.clip_max_samples`)을 더한다. 215행 "B2-weak만 쓴다"도 고친다. SPEC F6과 같이. 12/11 학생 결정
