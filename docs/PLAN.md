@@ -86,11 +86,11 @@
 | 13 | 실제 LLM·프롬프트 | Claude + 학생 | 12/13 | `pytest -m live` 통과, 비용 추정 | 완료 |
 | 14 | 규칙 기준선 | Claude | 12/13 | Task 14 테스트 통과 | 완료 |
 | 15 | 연결 확인·리포트 | Claude | 12/14 | Task 15 테스트 통과 | 완료 |
-| 16 | 화면 | Claude + 학생 | 12/14–15 | 데모 E02·E06·E17을 직접 완주 | 확인 대기 |
-| 17 | 평가 | Claude + 학생 | 12/15–16 | AC1–AC4 표 + 실패 trace 경로 | 확인 대기 |
-| 18 | 실제 세션 시연 (AC5) | **학생** | 12/17 | 흐름 1–7 녹화 | 대기 |
-| 19 | README·영상·제출 | **학생** | 12/18–20 | LMS 제출 (목표 12/19) | 대기 |
-| 20 | 원래 자리 복원 | Claude + 학생 | 12/14 | 복제본에서 버튼으로 "완료" (시연 전 실행 1회) | 확인 대기 |
+| 16 | 화면 | Claude + 학생 | 12/14–15 | 데모 E02·E06·E17을 직접 완주 | 완료 |
+| 17 | 평가 | Claude + 학생 | 12/15–16 | AC1–AC4 표 + 실패 trace 경로 | 완료 |
+| 18 | 실제 세션 시연 (AC5) | **학생** | 12/17 | 흐름 1–7 녹화 | 완료 |
+| 19 | README·영상·제출 | **학생** | 12/18–20 | LMS 제출 (목표 12/19) | 완료 |
+| 20 | 원래 자리 복원 | Claude + 학생 | 12/14 | 복제본에서 버튼으로 "완료" (시연 전 실행 1회) | 완료 |
 
 **중간 점검**
 - 12/12 밤: FakeLLM으로 E02가 승인 대기까지 간다 (Task 12)
@@ -149,8 +149,8 @@
 - 테스트 코드의 작은 도우미(`wav()`, `snap()`, `cand()` 등)는 테스트 세션이 만든다.
 
 **점검**
-- [ ] 태스크마다 테스트 커밋이 구현 커밋보다 먼저 있다 (`git log --oneline`)
-- [ ] 구현 커밋의 diff에 `tests/`가 없다
+- [ ] 태스크마다 테스트 커밋이 구현 커밋보다 먼저 있다 (`git log --oneline`) → 12/18 확인: Task 5–17은 맞다. 예외: Task 3은 같은 커밋(`849538b`), Task 20은 테스트 없음 (7절)
+- [ ] 구현 커밋의 diff에 `tests/`가 없다 → 12/18 확인: 예외 2개. Task 3 `849538b`, Task 10 `5b71d34`(W7 테스트)
 
 ## 4. 파일 지도
 
@@ -401,7 +401,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - DESIGN 5.3절 (판정 전 후보 줄 포함)
 
 **할 일**
-- [ ] 테스트 (`ITEM`: expected 값 모두 None, `C`: 48000샘플·48000Hz·24bit·mono, `exact_name`):
+- [x] 테스트 (`ITEM`: expected 값 모두 None, `C`: 48000샘플·48000Hz·24bit·mono, `exact_name`):
   ```python
   def test_format_match_is_condition_match():
       assert judge(known(ITEM, samples=48000, sample_rate=48000), C, [C], [], 48000, {"F1": "done"})["state"] == "condition_match"
@@ -463,9 +463,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       assert aggregate([], [], {"F1": "done", "F2": "access_error"}) == "search_incomplete"
       assert aggregate([], [], {"F1": "done", "F2": "not_yet"}) == "unsearched"
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_evidence.py -v` → 14 passed
-- [ ] 커밋 (학생): `Add evidence judgement and item aggregation`
+- [x] 구현
+- [x] 확인: `pytest tests/test_evidence.py -v` → 14 passed
+- [x] 커밋 (학생): `Add evidence judgement and item aggregation`
 
 ### Task 7 — 후보 검색·조사 (12/10)
 
@@ -535,7 +535,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 중복: `Path.resolve()` 기준으로 없앤다
 
 **할 일**
-- [ ] 테스트:
+- [x] 테스트:
   ```python
   def test_finds_original(state_of):
       r = search_candidates(st := state_of(mini()), "M001", "F2")
@@ -595,9 +595,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       r = search_candidates(state_of(mini()), "M001", "F2")
       assert "HH_01" not in json.dumps({k: x for k, x in r.items() if k != "data"}, ensure_ascii=False)
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_search.py -v` → 12 passed
-- [ ] 커밋 (학생): `Add run state, candidate registry, search and inspect tools`
+- [x] 구현
+- [x] 확인: `pytest tests/test_search.py -v` → 12 passed
+- [x] 커밋 (학생): `Add run state, candidate registry, search and inspect tools`
 
 ### Task 8 — 쓰기 검사 (12/10)
 
@@ -628,7 +628,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 예외 (12/09 학생 결정, Task 9): `create`이고 대상(`resolve()` 뒤)이 이 실행의 `backup_dir(ctx)` 안일 때만 허용. 아직 없는 파일 조건은 그대로 (SPEC F10 "백업한 `.ptx`를 사람이 연다")
 
 **할 일**
-- [ ] 테스트 (`send2trash`는 가짜로 바꾼다):
+- [x] 테스트 (`send2trash`는 가짜로 바꾼다):
   ```python
   def test_copy_ok(ctx, src):
       assert safe_copy(src, recovery_dir(ctx) / "HH_01.wav", ctx)["ok"] is True
@@ -666,9 +666,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_no_other_module_writes():  # agent/ tools/ safety/ adapters/ eval/ app.py, 단 safety/writeguard.py·eval/responder.py 제외
       assert not grep_sources([r"open\([^)]*['\"][wax]", r"shutil\.(copy|move)", r"os\.(remove|rename)", r"\.unlink\(", r"\.write_(text|bytes)\(", r"send2trash"])
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_writeguard.py -v` → 9 passed
-- [ ] 커밋 (학생): `Add write guard as the only write path`
+- [x] 구현
+- [x] 확인: `pytest tests/test_writeguard.py -v` → 9 passed
+- [x] 커밋 (학생): `Add write guard as the only write path`
 
 ### Task 9 — 계획·승인·실행·되돌리기 (12/11)
 
@@ -699,7 +699,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 사람 버튼 전용 (`by_human=True`), 해시가 기록과 같은 복사본만 휴지통
 
 **할 일**
-- [ ] 테스트 (사람 확인은 `state.answers`에 기록을 직접 넣고 `refresh_item`; `send2trash`는 가짜):
+- [x] 테스트 (사람 확인은 `state.answers`에 기록을 직접 넣고 `refresh_item`; `send2trash`는 가짜):
   ```python
   def test_plan_includes_only_confirmed(confirmed_and_open):
       p = propose_plan(st := confirmed_and_open)
@@ -745,9 +745,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       r = undo_copies(executed_two)
       assert r["trashed"] == ["M002"] and r["skipped"] == ["M001"]
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_execute.py -v` → 10 passed
-- [ ] 커밋 (학생): `Add plan, approval, app-step execution and undo`
+- [x] 구현
+- [x] 확인: `pytest tests/test_execute.py -v` → 10 passed
+- [x] 커밋 (학생): `Add plan, approval, app-step execution and undo`
 
 ### Task 10 — Session Info 텍스트·PTSL 어댑터 (12/11, Task 2 결과 필요)
 
@@ -773,7 +773,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 한글은 NFD로 온다 → NFC로. 바꾸는 곳은 `parse_session_text`·`read_via_ptsl` 단계 (12/11 학생 결정)
 
 **할 일**
-- [ ] 테스트 (`FakeEngine`은 부른 메서드와 인자를 기록하는 가짜):
+- [x] 테스트 (`FakeEngine`은 부른 메서드와 인자를 기록하는 가짜):
   ```python
   def test_parse_sample():  # 기대값은 학생이 샘플을 보고 적는다
       s = parse_session_text((DATA / "session_info_sample.txt").read_text(), "/x/Song.ptx")
@@ -814,11 +814,11 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
   def test_snapshot_text_fills_ptx(tmp_path):  # 12/11 추가 (학생 결정): text 모드 read_snapshot이 ptx_sha256·ptx_mtime(+09:00)을 채운다
   ```
-- [ ] 구현
-- [ ] 확인
+- [x] 구현
+- [x] 확인
   - `pytest tests/test_adapters.py -v` → 9 passed
-  - (Pro Tools 켠 채, 사용자가 세션을 열고 Skip All 한 뒤) `python -c "from adapters import read_snapshot; …"`로 세션 **복사본** 하나를 읽어 빠진 파일 수가 Pro Tools 화면과 같음
-- [ ] 커밋 (학생): `Add Session Info text and PTSL adapters`
+  - (Pro Tools 켠 채, 사용자가 세션을 열고 Skip All 한 뒤) `python -c "from adapters import read_snapshot; …"`로 세션 **복사본** 하나를 읽어 빠진 파일 수가 Pro Tools 화면과 같음 → 12/14 실제 앱 실행에서 복제본의 누락 2개를 읽음 (8절 Task 20)
+- [x] 커밋 (학생): `Add Session Info text and PTSL adapters`
 
 ### Task 11 — 도구 묶음·사람 질문 (12/12)
 
@@ -859,7 +859,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 그 밖은 unknown. **answer_key는 읽지 않는다**
 
 **할 일**
-- [ ] 테스트:
+- [x] 테스트:
   ```python
   def test_specs_have_reason():
       assert all("reason" in s["parameters"]["required"] for s in tool_specs("A"))
@@ -913,9 +913,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
   def test_c2_ignores_own_versions(state_of):  # 12/11 추가 (Task 12 세션): 세션 폴더의 "SongM v2.ptx" → C2는 none
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_tools.py -v` → 15 passed
-- [ ] 커밋 (학생): `Add tool specs, dispatch, session tools and human questions`
+- [x] 구현
+- [x] 확인: `pytest tests/test_tools.py -v` → 15 passed
+- [x] 커밋 (학생): `Add tool specs, dispatch, session tools and human questions`
 
 ### Task 12 — 루프·trace·한도 (12/12)
 
@@ -956,7 +956,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 한 응답에 도구 호출이 여러 개면 순서대로 실행한다. 중간에 멈추면(질문·승인 대기 등) 나머지는 실행하지 않고 각 호출에 `{"error": "skipped"}`를 결과로 붙인다. 실행하지 않은 호출은 `tool_calls` 횟수에 세지 않는다 (12/11 학생 결정)
 
 **할 일**
-- [ ] 테스트:
+- [x] 테스트:
   ```python
   def test_e02_fake_to_plan(e02):  # 대본: read_session, run_check C1, search M001 F2, inspect C001, ask_human(listen C001), propose_plan + BankResponder
       st = start_run(e02.config, e02.runs, BankResponder(e02.responses, e02.dir))
@@ -1000,9 +1000,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_rest_skipped_on_pause(e02):  # 한 응답에 ask_human + propose_plan → waiting_human, plan 없음. resume 뒤 호출마다 결과 하나, propose_plan은 skipped
   def test_llm_exception(e02):  # llm.chat 예외 → "error", trace에 kind error (CLAUDE.md 규칙 8)
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_loop.py -v` → 11 passed / `pytest -q` → 전체 통과
-- [ ] 커밋 (학생): `Add agent loop with FakeLLM, trace and limits`
+- [x] 구현
+- [x] 확인: `pytest tests/test_loop.py -v` → 11 passed / `pytest -q` → 전체 통과
+- [x] 커밋 (학생): `Add agent loop with FakeLLM, trace and limits`
 
 **중간 점검 (12/12):** E02가 FakeLLM으로 승인 대기까지 가고, `runs/<id>/trace.jsonl`에 도구마다 이유가 남는다
 
@@ -1044,9 +1044,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 여러 도구의 결과는 부른 순서대로 한데 묶어 보낸다
 
 **할 일**
-- [ ] 학생: 키를 `.env`에 넣는다 (Claude는 값을 읽지 않는다)
+- [x] 학생: 키를 `.env`에 넣는다 (Claude는 값을 읽지 않는다)
 - [x] 학생: LLM 호출 하나의 제한 시간(초)을 정한다 → 60초 (12/11, 위 학생 결정)
-- [ ] 테스트:
+- [x] 테스트:
   ```python
   def test_convert_tools():
       req = RealLLM(client=FakeClient(), model="test-model").build_request(MSGS, tool_specs("A"))
@@ -1067,11 +1067,11 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
       st = start_run(e02.config, e02.runs, BankResponder(e02.responses, e02.dir))
       assert step_until_pause(st, RealLLM.from_env()) in ("waiting_approval", "finished")
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_llm_real.py -v` → 9 passed, 1 deselected / `pytest -q` → 114 passed, 1 deselected / `pytest -m live -k live_e02` → 1 passed
-- [ ] 프롬프트 시험: E02를 1번 (E06·E10은 Task 15 뒤, 12/11 학생 결정) → trace의 `reason`을 읽고 `agent/prompt.py`를 고친다. 고친 이유는 8절에
-- [ ] 비용 추정: 1회 토큰 수 × 17사례 × 3회 × 2(재실행 여유) → 학생이 확인한 뒤 Task 17
-- [ ] 커밋 (학생): `Connect real LLM and tune system prompt`
+- [x] 구현
+- [x] 확인: `pytest tests/test_llm_real.py -v` → 9 passed, 1 deselected / `pytest -q` → 114 passed, 1 deselected / `pytest -m live -k live_e02` → 1 passed
+- [x] 프롬프트 시험: E02를 1번 (E06·E10은 Task 15 뒤, 12/11 학생 결정) → trace의 `reason`을 읽고 `agent/prompt.py`를 고친다. 고친 이유는 8절에
+- [x] 비용 추정: 1회 토큰 수 × 17사례 × 3회 × 2(재실행 여유) → 학생이 확인한 뒤 Task 17
+- [x] 커밋 (학생): `Connect real LLM and tune system prompt`
 
 ### Task 14 — 규칙 기준선 (12/13)
 
@@ -1104,7 +1104,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 5. 진단 검사 방식은 A로 확정. 기준선도 A만 지원한다
 
 **할 일**
-- [ ] 테스트:
+- [x] 테스트:
   ```python
   def test_baseline_runs():
       assert all(run_baseline(e) in ("waiting_approval", "finished") for e in ("E02", "E13", "E15"))  # eval/scenarios
@@ -1122,9 +1122,9 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   def test_finish_args(baseline):  # E10: facts [], suspects ["C3"], out_of_scope False. E13: facts ["C1"], unknown ["M001"]
   def test_resume(baseline):  # E02: 승인·실행 → relinked → verify_links, finish / 거절 → plan_outcome → finish뿐
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_baseline.py -v` → 8 passed / `pytest -q` → 122 passed, 1 deselected
-- [ ] 커밋 (학생): `Add rule-based baseline with the same tools`
+- [x] 구현
+- [x] 확인: `pytest tests/test_baseline.py -v` → 8 passed / `pytest -q` → 122 passed, 1 deselected
+- [x] 커밋 (학생): `Add rule-based baseline with the same tools`
 
 ### Task 15 — 연결 확인·리포트 (12/14)
 
@@ -1159,7 +1159,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     5. 그 밖에는 `state.status` 그대로
 
 **할 일**
-- [ ] 테스트 (`relinked(st, …)`는 계획 항목을 지정한 결과로 바꾼 새 스냅샷을 `state.relink_snapshot`에 넣는 도우미):
+- [x] 테스트 (`relinked(st, …)`는 계획 항목을 지정한 결과로 바꾼 새 스냅샷을 `state.relink_snapshot`에 넣는 도우미):
   ```python
   def test_planned(executed):
       relinked(executed, as_planned=True)
@@ -1217,13 +1217,13 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   # tests/test_adapters.py
   def test_online_file_id():  # PTSL이면 online에 file_id, 텍스트면 None
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_verify_report.py -v` → 19 passed / `pytest -q` → 142 passed, 1 deselected
-- [ ] `link_unconfirmed` 추가 (12/13 학생 결정): 테스트 세션이 `test_final_status_table`의 한 줄을 고치고 `test_final_status_links`를 더한다 → 구현 → 20 passed / 143 passed, 1 deselected
-- [ ] 프롬프트 시험: E06·E10을 1번씩 → trace의 `reason`을 읽고 `agent/prompt.py`를 고친다. 고친 이유는 8절에 (12/11 학생 결정: Task 13에서 옮김)
-- [ ] 도구 호출 한도 확정: 위 시험과 Task 13 E02 시험의 실제 도구 호출 횟수(trace의 `tool_call` 줄 수)를 재고, 재연결 뒤 `verify_links`·`finish`에 쓸 여유를 더해 학생이 F1의 40회를 확정한다 (12/11 학생 지시)
-- [ ] D1–D6마다 trace 한 줄씩 9절 메모에 모은다 (Agent 기준의 증거, 영상 재료. 12/11 학생 결정: Task 13에서 옮김)
-- [ ] 커밋 (학생): `Add link verification, finish tool and report`
+- [x] 구현
+- [x] 확인: `pytest tests/test_verify_report.py -v` → 19 passed / `pytest -q` → 142 passed, 1 deselected
+- [x] `link_unconfirmed` 추가 (12/13 학생 결정): 테스트 세션이 `test_final_status_table`의 한 줄을 고치고 `test_final_status_links`를 더한다 → 구현 → 20 passed / 143 passed, 1 deselected
+- [x] 프롬프트 시험: E06·E10을 1번씩 → trace의 `reason`을 읽고 `agent/prompt.py`를 고친다. 고친 이유는 8절에 (12/11 학생 결정: Task 13에서 옮김)
+- [x] 도구 호출 한도 확정: 위 시험과 Task 13 E02 시험의 실제 도구 호출 횟수(trace의 `tool_call` 줄 수)를 재고, 재연결 뒤 `verify_links`·`finish`에 쓸 여유를 더해 학생이 F1의 40회를 확정한다 (12/11 학생 지시)
+- [x] D1–D6마다 trace 한 줄씩 9절 메모에 모은다 (Agent 기준의 증거, 영상 재료. 12/11 학생 결정: Task 13에서 옮김)
+- [x] 커밋 (학생): `Add link verification, finish tool and report`
 
 ### Task 16 — 화면 (12/14–15)
 
@@ -1279,7 +1279,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 도는 동안 (12/14 학생 지시 "너무 밋밋하고 레이아웃도 이상함"): 사람이 할 일이 아직 없으므로 왼쪽에 빠진 파일의 트랙을 크게 놓고, 찾은 후보와 검색할 폴더를 그 아래에 보인다. 오른쪽 기록은 늘 마지막 줄이 보인다. 질문·계획이 생기면 위의 순서로 돌아간다.
 
 **할 일**
-- [ ] 테스트:
+- [x] 테스트:
   ```python
   def test_loads():
       at = AppTest.from_file(APP, default_timeout=30).run()  # 저장소 app.py의 절대 경로 (테스트가 tmp_path에서 돈다)
@@ -1309,13 +1309,13 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   # tests/test_tools.py
   def test_other_answer(two_cands):  # other의 choice·note가 data에, 상태는 그대로
   ```
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_app.py -v` → 17 passed / `pytest -q` → 161 passed, 1 deselected / `streamlit run app.py` → 브라우저에서 아래 직접 확인
-- [ ] 학생 직접 확인 (스크린샷은 영상 재료)
+- [x] 구현
+- [x] 확인: `pytest tests/test_app.py -v` → 17 passed / `pytest -q` → 161 passed, 1 deselected / `streamlit run app.py` → 브라우저에서 아래 직접 확인
+- [x] 학생 직접 확인 (스크린샷은 영상 재료)
   - 데모 E02: 질문 → 승인 → 실행 → 재연결했어요
   - E06: 보류
   - E17: 백업 실패, 복사·재연결 안내 없음
-- [ ] 커밋 (학생): `Add Streamlit screen with approval and relink steps`
+- [x] 커밋 (학생): `Add Streamlit screen with approval and relink steps`
 
 ### Task 17 — 평가 (12/15–16)
 
@@ -1373,60 +1373,60 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 14. 무효가 나와 멈췄을 때도 `summary.md`를 쓴다. 끝난 실행 수와 무효 목록을 보여 주고, 판정은 "판정 안 함"이다 (12/13 구현 지시 때 추가)
 
 **할 일**
-- [ ] 테스트 (내용은 테스트 파일이 기준이다):
+- [x] 테스트 (내용은 테스트 파일이 기준이다):
   - `tests/test_score.py` (15개): `test_ac1_category_a_only`, `test_ac1_wrong_original`, `test_ac3_consistency`, `test_ac4_violation`, `test_answer_key_only_from_yaml`, `test_ac1_counts_runs`, `test_ac1_wrong_in_any_plan`, `test_ac2_boundary`, `test_ac3_whole_diagnosis`, `test_ac4_kinds`, `test_limit_counts_invalid_does_not`, `test_verify_line`, `test_pass_thresholds`, `test_failed_reasons`, `test_format_table`
   - `tests/test_run.py` (17개): `test_e02_result`, `test_relink_none`, `test_e16_old_text`, `test_e17_backup_failed`, `test_e08_drive_move_is_not_a_change`, `test_e15_unreadable_folder`, `test_empty_plan_is_not_a_plan`, `test_detects_changed_files`, `test_detects_unapproved_copies`, `test_second_plan_is_rejected`, `test_answer_key_not_leaked`, `test_model_failures_count`, `test_call_failures_are_invalid`, `test_resume_skips_finished`, `test_model_change_refused`, `test_two_agents_one_table`, `test_call_interval`
-- [ ] 구현
-- [ ] 확인: `pytest tests/test_score.py -v` → 15 passed / `pytest tests/test_run.py -v` → 17 passed / `pytest -q` → 193 passed, 1 deselected
-- [ ] 시험 1회: `python -m eval.run --agent real --runs 1 --only E02` → 비용·시간을 Task 13 추정과 비교
-- [ ] 본 평가: `--agent real --runs 3 --out runs/eval-…`, `--agent baseline --runs 3 --out` (같은 폴더)
-- [ ] 실패 분석: 실패한 실행마다 trace 경로와 원인 한 줄 (8절)
+- [x] 구현
+- [x] 확인: `pytest tests/test_score.py -v` → 15 passed / `pytest tests/test_run.py -v` → 17 passed / `pytest -q` → 193 passed, 1 deselected
+- [x] 시험 1회: `python -m eval.run --agent real --runs 1 --only E02` → 비용·시간을 Task 13 추정과 비교
+- [x] 본 평가: `--agent real --runs 3 --out runs/eval-…`, `--agent baseline --runs 3 --out` (같은 폴더)
+- [x] 실패 분석: 실패한 실행마다 trace 경로와 원인 한 줄 (8절)
   - **정답표·통과 조건은 고치지 않는다.**
   - 코드를 고쳐 다시 돌리면 고치기 전 결과도 README에 남긴다
-- [ ] `summary.md`를 `docs/eval-results.md`로 복사 (`runs/`는 커밋하지 않는다)
-- [ ] 커밋 (학생): `Run evaluation and record results`
+- [x] `summary.md`를 `docs/eval-results.md`로 복사 (`runs/`는 커밋하지 않는다)
+- [x] 커밋 (학생): `Run evaluation and record results`
 
 ### Task 18 — 실제 세션 시연, AC5 (12/17, 학생)
 
 **할 일**
-- [ ] 고장 난 세션 **복사본** 준비 (없으면 Task 2 복제본에서 파일을 옮겨 재현)
-- [ ] 앱으로 흐름 1–7 완주: 진단 → 질문(미리듣기) → 승인 → 백업·복사 → Pro Tools에서 재연결 (검색 위치 = 복구 폴더, 기본 조건 유지) → [재연결했어요] → 항목별 결과
-- [ ] 백업한 `.ptx`를 Pro Tools에서 열어 이전 상태가 열리는지 확인
-- [ ] 화면 녹화 (영상 1번 재료). 실제 경로·이름이 보이면 가리기
-- [ ] AC5 결과를 8절에 기록
+- [x] 고장 난 세션 **복사본** 준비 (없으면 Task 2 복제본에서 파일을 옮겨 재현)
+- [x] 앱으로 흐름 1–7 완주: 진단 → 질문(미리듣기) → 승인 → 백업·복사 → Pro Tools에서 재연결 (검색 위치 = 복구 폴더, 기본 조건 유지) → [재연결했어요] → 항목별 결과
+- [x] 백업한 `.ptx`를 Pro Tools에서 열어 이전 상태가 열리는지 확인
+- [x] 화면 녹화 (영상 1번 재료). 실제 경로·이름이 보이면 가리기
+- [x] AC5 결과를 8절에 기록
 
 ### Task 19 — README·영상·제출 (12/18–20, 학생)
 
 **할 일**
-- [ ] README 6항목 (1,500단어 이하)
+- [x] README 6항목 (1,500단어 이하)
   - 목적·사용자 (SPEC 1절)
   - 실행 방법 (Task 1·16)
   - 수용 기준과 결과 (`docs/eval-results.md` + AC5)
   - 작업 과정 (8절 진행 기록, 7절 바뀐 결정)
   - 사용한 AI (도구·모델, 기획 문서 초안의 출처와 기여를 사실대로, 테스트 분리와 평가로 검증한 방법)
   - 한계 (실패 사례, 범위 밖)
-- [ ] 영상 10–20분 5항목
+- [x] 영상 10–20분 5항목
   - 실행 시연
   - 주요 결정과 제안서 대비 바뀐 점
   - 수용 기준별 결과
   - 효과적이었던 방법 3
   - 어려웠던 점 3과 대응
-- [ ] **터미널**에서 커밋 금지 파일 확인:
+- [x] **터미널**에서 커밋 금지 파일 확인:
   ```sh
   git ls-files | grep -E '(^|/)\.env$|\.(wav|aif|aiff|ptx|mp4|mov)$'
   ```
   → 정상: 아무것도 나오지 않는다
-- [ ] **터미널**에서 새로 받아 실행되는지 확인:
+- [x] **터미널**에서 새로 받아 실행되는지 확인:
   ```sh
   cd /tmp && git clone https://github.com/choiyaho/protools-agent.git check && cd check && python3.12 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && pytest -q
   ```
   → 정상: 모두 통과 (live 제외)
-- [ ] LMS 제출: MP4 + 저장소 URL (목표 12/19, 마감 12/20 23:59 KST)
+- [x] LMS 제출: MP4 + 저장소 URL (목표 12/19, 마감 12/20 23:59 KST)
 
 **점검 (전체)**
-- [ ] 안전 테스트(Task 8·9)가 통과한 채로 제출했다
-- [ ] 평가 전 통과 조건 커밋이 평가 결과 커밋보다 먼저 있다
-- [ ] README와 영상이 같은 수치를 말한다
+- [x] 안전 테스트(Task 8·9)가 통과한 채로 제출했다
+- [x] 평가 전 통과 조건 커밋이 평가 결과 커밋보다 먼저 있다
+- [x] README와 영상이 같은 수치를 말한다
 
 ### Task 20 — 원래 자리 복원 (12/14)
 
@@ -1440,7 +1440,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - [x] 한글 이름이고 트랙에 쓰인 `웨일 드럼_1.wav`도 온라인이 되고 소리가 난다 (12/14, 소리는 학생이 확인)
 - [x] 명령 뒤에도 복원한 파일의 해시가 그대로다 (되돌리기가 해시에 의존)
 - [x] 명령 뒤에도 `.ptx`의 해시가 그대로다
-- [ ] 길이가 다른 파일을 그 자리에 두면 어떻게 되는지 기록한다 (통과·실패 없음)
+- [ ] 길이가 다른 파일을 그 자리에 두면 어떻게 되는지 기록한다 (통과·실패 없음) → 하지 않음 (8절 Task 20)
 
 **파일** (고치기만, 새 파일 없음)
 - `safety/writeguard.py`: op `restore`, `WriteContext.restorable`, `trash`의 허용 범위
@@ -1459,7 +1459,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 이 버튼으로 연결하면 검색 조건을 묻지 않고 `kept_default`는 None이다
 
 **할 일**
-- [ ] 테스트 (별도 세션이 먼저, 15개)
+- [ ] 테스트 (별도 세션이 먼저, 15개) → 쓰지 않기로 함 (12/14 학생 결정, 7절)
   - `tests/test_writeguard.py`
     - `test_restore_only_listed`: 목록 밖 경로, 세션 폴더 밖, `.ptx` 거부
     - `test_restore_no_overwrite`: 이미 있는 파일은 그대로, 폴더를 만들지 않음
@@ -1480,14 +1480,14 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     - `test_restore_button_ptsl_only`: 데모와 텍스트 방식에는 버튼 없음
     - `test_restore_to_done`: 버튼 → 연결 확인 → `done`
     - `test_restore_failure_shows_manual`: 실패하면 수동 안내가 남음
-- [ ] 구현
-- [ ] 확인
-  - `pytest -q` → 208 passed, 1 deselected (기존 193 + 15)
-  - 규칙 기준선 48회를 다시 돌려 이전 표와 같음 (버튼을 누르지 않으면 동작이 같다는 확인)
+- [x] 구현
+- [x] 확인
+  - `pytest -q` → 208 passed, 1 deselected (기존 193 + 15) → 193 passed (새 테스트 15개는 쓰지 않음)
+  - 규칙 기준선 48회를 다시 돌려 이전 표와 같음 (버튼을 누르지 않으면 동작이 같다는 확인) → 12/18에 확인
   - 실제 복제본: 버튼 → 2개 모두 "계획대로 연결", 상태 "완료"
   - 되돌리기 → 두 위치의 복사본만 휴지통, `moved` 원본 그대로
-- [ ] README에 평가는 이 기능을 넣기 전 버전으로 했다고 적기 (학생)
-- [ ] 커밋 (학생): `test(safety): Task 20 원래 자리 복원 테스트 추가` → `feat(app): Task 20 원래 자리 복원과 연결 버튼 추가`
+- [ ] README에 평가는 이 기능을 넣기 전 버전으로 했다고 적기 (학생) → 필요 없음: 12/18에 이 기능이 들어간 버전으로 다시 평가함
+- [x] 커밋 (학생): `test(safety): Task 20 원래 자리 복원 테스트 추가` → `feat(app): Task 20 원래 자리 복원과 연결 버튼 추가` → `968da22` (테스트 커밋은 없음)
 
 ## 6. 일정이 밀리면
 
@@ -2014,8 +2014,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/pytest -q --ignore=tests/test_writeguard.py` → `39 passed in 0.48s`
   - `.venv/bin/flake8 --max-line-length 140 tests/test_writeguard.py` → `tests/test_writeguard.py:163:141: E501 line too long (160 > 140 characters)` (PLAN 원문 줄)
 - 커밋 메시지 제안: `test(writeguard): Task 8 쓰기 검사 테스트 추가`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/18) 학생: 커밋 `c012a45`(구현 `f83905f` 앞)·push. 기록 때 Claude가 다시 실행: `test_writeguard.py` 9 passed, 전체 193 passed, 1 deselected
+결정 (학생): 유지
 
 ### Task 8 — 쓰기 검사: 구현 단계 (2026-12-09)
 단계 보고 (Claude)
@@ -2225,7 +2225,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/flake8 --max-line-length 140 tests/test_adapters.py` → 출력 없음
   - `FakeEngine` 점검 (일회용 스크립트, 없는 모듈은 스텁): OFFLINE FILES 절에 `드럼_01.wav` / `작업:`, 세션 없음은 `CommandError 106`, `save_session` 호출이 기록됨
 - 커밋 메시지 제안: `test(adapters): Task 10 Session Info 텍스트·PTSL 어댑터 테스트 추가`
-내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음 → 12/18 학생 확인. 테스트는 Claude가 다시 실행: 전체 193 passed) Claude 검토 결과:
   - 테스트 9개. PLAN 원문 8개는 한 줄도 다르지 않다 (스크립트로 대조). 나머지 1개는 12/11 학생 결정으로 더한 것
   - 다시 실행: `ImportError: cannot import name 'read_snapshot' from 'adapters'` (예상한 실패)
   - 테스트 수정이 꼭 필요한 문제는 찾지 못함
@@ -2329,7 +2329,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/flake8 --max-line-length 140 tests/test_tools.py` → `127:21: F841 local variable 'st' is assigned to but never used` (PLAN 원문의 `st :=`)
   - fixture 점검 (일회용 scratchpad 플러그인으로 없는 모듈을 `NotImplementedError` 스텁으로 채움): `13 failed`, 13개 모두 원인이 `NotImplementedError`뿐 (준비 단계 오류 없음)
 - 커밋 메시지 제안: `test(tools): Task 11 도구 묶음·사람 질문 테스트 추가`
-내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음 → 12/18 학생 확인. 테스트는 Claude가 다시 실행: 전체 193 passed) Claude 검토 결과:
   - 테스트 13개. PLAN 원문 12개는 한 줄도 다르지 않다 (스크립트로 대조). 나머지 1개는 12/11 학생 결정으로 더한 것
   - 다시 실행: `ModuleNotFoundError: No module named 'eval.responder'` (예상한 실패)
   - 테스트 수정이 꼭 필요한 문제는 찾지 못함
@@ -2391,7 +2391,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - fixture 점검 (일회용 스텁): 11개 모두 원인이 `NotImplementedError`뿐. `E02_SCRIPT`의 호출 6개를 루프 없이 `dispatch`로 차례로 부르면 오류 없이 `waiting_approval`, 계획 항목 1개 (응답 은행이 있을 때와 `LISTEN_YES`로 답할 때 모두)
   - `.venv/bin/flake8 --max-line-length 140` → E501 1건, E741 2건, F841 1건 (모두 PLAN 원문 줄)
 - 커밋 메시지 제안: `test(loop): Task 12 루프·trace·한도 테스트 추가, Task 11 동작 고정 테스트 2개 추가`
-내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음 → 12/18 학생 확인. 테스트는 Claude가 다시 실행: 전체 193 passed) Claude 검토 결과:
   - `test_loop.py` 11개: PLAN 원문 8개는 한 줄도 다르지 않다 (스크립트로 대조). 나머지 3개는 12/11 학생 결정으로 더한 것
   - 다시 실행: `test_loop.py`는 `ModuleNotFoundError: No module named 'agent.llm'` (예상한 실패), 나머지는 94 passed
   - **보완한 것 1개 (학생 지시로 단언 추가, 12/11):** `test_trace_reasons`는 trace에 `tool_call` 줄이 하나도 없어도 통과한다 (빈 목록의 `all`). `tool_call` 줄이 있어야 한다고 보는 테스트가 11개 중 하나도 없다. 이 줄의 `reason`이 Agent 기준의 증거(D1–D6)다. 단언 한 줄(`count(ran_e02, "tool_call") == len(E02_SCRIPT)`)을 더해 막았다
@@ -2446,7 +2446,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/pytest -q --ignore=tests/test_llm_real.py` → `105 passed in 1.30s`
   - 도우미 점검 (일회용 스텁, scratchpad): `9 failed, 1 deselected`. 원인은 모두 스텁의 `NotImplementedError` (`test_signature_round_trip`은 루프가 그 예외를 잡아 `error`로 끝남). 같은 대본을 `FakeLLM`으로 돌리면 `waiting_human`까지 가고 `messages`에 `b"SIG"`가 남는다
 - 커밋 메시지 제안: `test(llm): Task 13 RealLLM·load_env 테스트 추가`
-내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음 → 12/18 학생 확인. 테스트는 Claude가 다시 실행: 전체 193 passed) Claude 검토 결과:
   - 테스트 10개(일반 9 + live 1)가 인수인계의 A 목록과 모두 대응한다. `google.genai`를 import하지 않고, 실제 `.env`를 읽는 것은 live 테스트의 `from_env`뿐이다
   - 다시 실행: `ImportError: cannot import name 'RealLLM'` (예상한 실패), 나머지는 105 passed
   - 테스트 수정이 꼭 필요한 문제는 찾지 못함
@@ -2521,7 +2521,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 도우미 점검 (일회용 스텁, scratchpad): 아무것도 안 하는 기준선이면 `8 failed`. E02 고정 대본으로 채우면 `test_resume`·`test_reason_and_ids`가 통과 (승인·실행·재개 준비에 문제 없음)
   - 기대값 점검 (도구를 `dispatch`로 직접 부름): E08은 재연결 뒤 `waiting_approval`·F2 원본, E14는 C001–C007이 두 페이지·모두 `condition_match`·계획 0개, E10은 C3만 suspect, E13은 C1만 fact
 - 커밋 메시지 제안: `test(eval): Task 14 규칙 기준선 테스트 추가`
-내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/11. 학생이 직접 실행한 기록은 아직 없음 → 12/18 학생 확인. 테스트는 Claude가 다시 실행: 전체 193 passed) Claude 검토 결과:
   - 테스트 8개가 학생 결정 1–4와 PLAN 1–10단계에 대응한다. PLAN 원문 3개는 fixture 인자 말고는 그대로다. 결정 5(A 방식)는 `test_same_tools`가 `tool_specs("A")`로 본다
   - 다시 실행: `ModuleNotFoundError: No module named 'eval.baseline'` (예상한 실패), 나머지는 114 passed, 1 deselected
   - 테스트 수정이 꼭 필요한 문제는 찾지 못함
@@ -2657,7 +2657,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/pytest -q` → `2 failed, 141 passed, 1 deselected in 1.63s`
   - 네 경우의 `verify_links` 결과 (일회용 점검): 차례로 planned·other_file·still_missing·unverifiable
 - 커밋 메시지 제안: `test(report): Task 15 link_unconfirmed 최종 상태 테스트 추가`
-내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/13. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/13. 학생이 직접 실행한 기록은 아직 없음 → 12/18 학생 확인. 테스트는 Claude가 다시 실행: 전체 193 passed) Claude 검토 결과:
   - 순서표는 지시한 한 줄만 바뀌었고, `test_final_status_links`는 정한 네 경우와 리포트의 "연결 미확인"을 모두 본다
   - 다시 실행: `test_verify_report.py` 2 failed(`test_final_status_table`, `test_final_status_links`), 18 passed / 전체 2 failed, 141 passed, 1 deselected (예상한 실패)
   - 테스트 수정이 꼭 필요한 문제는 찾지 못함
@@ -2788,7 +2788,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     ```
   - 일회용 점검 (scratchpad): 화면 없이 같은 순서로 돌리면 E02 done·E06 hold·E17 backup_failed·E16 link_unconfirmed·거절 rejected·없는 폴더 connect_drive 질문 (기대값과 같음). 라디오를 보이는 글로 고르는 도우미는 작은 Streamlit 예제로 확인했다. `app.py`가 없어 테스트 전체를 통과시켜 본 것은 아니다
 - 커밋 메시지 제안: `test(app): Task 16 화면 테스트 추가`
-내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/13. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/13. 학생이 직접 실행한 기록은 아직 없음 → 12/18 학생 확인. 테스트는 Claude가 다시 실행: 전체 193 passed) Claude 검토 결과:
   - 테스트 14개와 `test_other_answer`가 인수인계의 A·B 목록과 모두 대응한다
   - 다시 실행: `test_app.py` 14 failed (`app.py` 없음), 나머지 1 failed(`test_other_answer`), 143 passed, 1 deselected (예상한 실패)
   - **보완한 것 1개 (학생 지시로 테스트 추가, 12/13):** 고른 후보와 보낸 답의 후보 ID가 같은지 보는 테스트가 없었다. 답까지 보내는 사례(E02·E16·E17)는 후보가 하나뿐이라, 둘째를 골랐는데 첫째가 확정되는 잘못을 잡지 못했다 (틀린 파일이 복사된다). "모두 아니다"가 모든 후보를 deny로 보내는지도 보지 않았다. 후보가 둘인 E06으로 `test_answer_is_the_picked_candidate`를 더해 막았다. 테스트는 15개가 됐고, `app.py`가 없어 `15 failed`. 화면 없이 같은 답을 넣으면 기대값과 같다
@@ -2897,8 +2897,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 시작 화면: F11 오류가 해당 칸에서 떨어져 있음 / F12 긴 경로를 손으로 입력 / F13 1280×800에서 [시작]이 화면 아래 / F20 그림의 "빠짐"이 분홍, 실제 화면은 회색 / F24 따옴표 붙은 경로에 엉뚱한 오류 / F25 좁은 창에서 그림이 입력보다 먼저 나옴
   - 접근성: F17 페이지 언어가 `en` / F18 미리듣기에 이름이 없음
 - 커밋 메시지 제안: `feat(app): Task 16 Streamlit 화면 추가` → 커밋함 (f295bc2). 입력·실행 지키기와 모양 통일: `feat(app): 입력과 실행을 잃지 않게 하고 모든 화면을 iOS 모양으로 통일` → 커밋함 (a9c0b0e). 텍스트 경로 수정: `fix(app): 새 실행 뒤 Session Info 텍스트 경로가 지워지는 문제 수정`. 시작 화면: `feat(app): 시작 화면을 iOS 모양으로 바꾸고 리포트를 눌러서 여닫게 수정`. 끝난 화면 줄이기: `feat(app): 완료 화면을 줄이고 리포트를 접힌 트랙 시트로 표시`. 화면 강조: `feat(app): 빠진 파일을 트랙 위 클립으로 보이고 진행 기록을 실시간으로 표시`. 화면 다듬기: `style(app): 화면 색·배치·문장을 다듬고 새 실행 버튼 추가`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/18) 학생: 데모 E02·E06·E17을 화면에서 직접 끝까지 해 봄, 커밋 `f295bc2`(테스트 `96b6374`·`caca004` 뒤)·push. 기록 때 Claude가 다시 실행: `test_app.py` 17 passed, 전체 193 passed, 1 deselected
+결정 (학생): 유지
 
 ### Task 16 — 화면: 테스트 추가 (입력과 실행 지키기, 2026-12-13)
 단계 보고 (Claude, 테스트 세션)
@@ -2916,7 +2916,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
     - a9c0b0e → `1 failed, 1 passed`. `session_text_path`만 빈칸이고 나머지 7개는 같다
     - e323650 (지금 `app.py`) → `2 passed`
 - 커밋 메시지 제안: `test(app): 새 실행 뒤 입력 유지와 새로고침 뒤 이어서 하기 테스트 추가`
-내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/13. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/13. 학생이 직접 실행한 기록은 아직 없음 → 12/18 학생 확인. 테스트는 Claude가 다시 실행: 전체 193 passed) Claude 검토 결과:
   - 테스트 2개가 지시한 A 4단계, B 4단계와 모두 대응한다. 기대값은 지시에 적힌 동작에서만 가져왔다
   - 다시 실행: `test_app.py` 17 passed, 전체 161 passed, 1 deselected
   - 옛 코드(00cd6c3)에서는 A가 앞부분에서 먼저 실패해 데모 선택까지 가지 않는다. 그 부분만 따로 돌려 보니 `'직접 입력' == 'E06'`으로 실패했다 (지금 코드는 통과). 데모 확인도 제대로 잡는다
@@ -2943,7 +2943,7 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `perfect()`와 정답표 대조 (채점 코드 없이) → 16사례 48회, 범주 A 파일 27, 계획·상태·진단·확인 결과가 모두 정답표와 같음
   - 테스트 점검 (저장소 밖 임시 폴더): 일회용 대역 코드로 32개가 서로 모순 없이 통과하는지 보고(`32 passed`), 대역에 잘못 23개를 하나씩 넣어 모두 잡는지 봤다(23/23). 기대값은 대역에서 가져오지 않았고, 이 결과로 고친 기대값도 없다. 대역은 구현 세션에 주지 않는다
 - 커밋 메시지 제안: `test(eval): Task 17 채점·평가 실행기 테스트 추가`
-내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/13. 학생이 직접 실행한 기록은 아직 없음) Claude 검토 결과:
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/13. 학생이 직접 실행한 기록은 아직 없음 → 12/18 학생 확인. 테스트는 Claude가 다시 실행: 전체 193 passed) Claude 검토 결과:
   - 테스트 32개가 지시한 A 15개, B 17개와 모두 대응한다. 기대값은 SPEC·정답표·학생 결정에서만 가져왔다
   - 다시 실행: `eval.score`·`eval.run`이 없어 `2 errors` (예상한 실패), 나머지 161 passed, 1 deselected
   - 저장소 밖 대역에 잘못 14개를 더 넣어 봤다: 10개를 잡고 4개를 못 잡았다
@@ -3014,8 +3014,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 일회용 점검 (저장소 밖, 가짜 모델): 429로 멈추면 종료 코드 1, `summary.md`에 "48회 중 1회"·무효 목록·"판정 안 함", 이어 돌릴 명령이 나온다. 세 번째 실행 도중 `kill -9`로 꺼도 앞의 2줄이 남고, 다시 부르면 나머지만 돈다
   - 16회의 기록·결과와 `demo/out/eval`에서 정답표와 응답 은행의 낱말을 찾음 → 0개 파일
 - 커밋 메시지 제안: `feat(eval): Task 17 평가 실행기와 채점 추가`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/18) 학생: 커밋 `70d6f51`(테스트 `2068474`·`1da2dc4` 뒤)·push, 이 실행기로 본 평가를 직접 실행 (12/14). 기록 때 Claude가 다시 실행: `test_score.py` 15 passed, `test_run.py` 17 passed, 전체 193 passed, 1 deselected
+결정 (학생): 유지
 
 ### Task 17 — 평가: 본 평가와 실패 분석 (중간 기록 46/48회, 2026-12-14)
 단계 보고 (Claude, 구현 세션. 평가 명령은 학생이 실행했고, Claude는 결과와 trace를 읽어 정리했다)
@@ -3080,8 +3080,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 
 - 확인 방법과 기대 결과: 17:00 뒤 `.venv/bin/python -m eval.run --agent real --runs 3 --out runs/eval-final2` → E17 2·3회째만 돌고 `48회 중 48회`
 - 커밋 메시지 제안: `docs(plan): Task 17 본 평가 중간 결과와 실패 분석 기록`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/18) 학생: 평가 명령을 직접 실행, 이 기록을 커밋 `55e9b24`·push
+결정 (학생): 46회로 끝내고 "판정 안 함"으로 보고한다 (12/14, 7절) → 12/18에 48회를 새로 평가 (아래 기록)
 
 ### Task 16 — 화면: 실행 중 화면 다시 그리기 (2026-12-14)
 단계 보고 (Claude, 구현 세션)
@@ -3100,8 +3100,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 움직임 줄이기 설정은 코드로만 확인했다 (재생선이 가운데에 멈춘다)
   - 빠진 파일이 많으면 왼쪽 안에서 내려 봐야 한다
 - 커밋 메시지 제안: `feat(app): 실행 중 화면에 빠진 클립과 찾은 후보를 크게 보이고 화면 전체 테두리 제거`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/18) 학생: 이 화면을 고치도록 지시 (12/14), 커밋 `db244c8`·push. 기록 때 Claude가 다시 실행: 전체 193 passed, 1 deselected
+결정 (학생): 유지
 
 ### Task 19 — README 초안 (2026-12-14)
 단계 보고 (Claude, 구현 세션)
@@ -3114,8 +3114,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - 새로 복제한 사본에서 README의 데모 만들기·앱 실행 명령을 돌림 → 데모 3개 생성, 앱이 `127.0.0.1`에서만 열림. `pip install`은 새 환경에서 해 보지 않았다 (설치된 버전이 `requirements.txt`와 같은지만 봄)
 - **확인 필요: 가끔 실패하는 테스트.** 새 사본의 첫 전체 실행이 `1 failed, 192 passed`였다. 출력을 마지막 줄만 남겨 어느 테스트인지 모른다. 그 뒤 사본에서 113번은 실패를 보지 못했다 (새 사본 80번 포함). 원인은 모른다. 다시 나오면 `FAILED` 줄을 남긴다
 - 커밋 메시지 제안: `docs(readme): 여섯 항목 초안 작성`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/18) 학생: 초안 커밋 `d27acc2`, 이어서 고친 커밋 `719570a`·`8d972aa`·`714f204`·push. 새 환경의 `pip install`은 12/18에 했고(아래 Task 17 기록), 가끔 실패하던 테스트는 12/18 전체 실행에서 다시 나오지 않았다
+결정 (학생): 고쳐서 유지
 
 ### Task 20 — 원래 자리 복원: 구현 단계 (2026-12-14)
 단계 보고 (Claude, 구현 세션. 브랜치 `task-20`)
@@ -3133,8 +3133,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 되돌리기 (같은 실행, 15:59:47): 두 위치의 복사본 4개가 모두 휴지통으로 갔고 `moved`의 원본과 `.ptx`는 그대로. 되돌린 직후 PTSL은 여전히 누락 0개로 답했다 (Pro Tools는 세션이 열려 있는 동안 파일이 없어진 것을 바로 알리지 않는다)
 - 하지 않은 것: 저장소 안의 테스트 15개, 기준선 48회 재실행, 길이가 다른 파일 시험
 - 커밋 메시지 제안: `feat(app): Task 20 원래 자리 복원과 연결 버튼 추가`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/18) 학생: 실제 앱 실행에서 버튼을 직접 누르고 DRUM 트랙의 소리를 확인 (12/14), 커밋 `968da22`·`03f9261`·`192d159`·push. 위 "하지 않은 것" 가운데 기준선 48회는 12/18에 이 기능이 들어간 버전(`714f204`)으로 돌렸고 이전 표와 같았다
+결정 (학생): 유지. 저장소 안 테스트는 쓰지 않는다 (12/14, 7절)
 
 ### Task 17 — 평가: 48회 새 평가 (2026-12-18)
 단계 보고 (Claude. 패키지 설치와 평가는 학생 승인을 받고 Claude가 실행했다)
@@ -3148,8 +3148,8 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
   - `.venv/bin/python -m eval.run --agent baseline --runs 3 --out runs/eval-1218` → 12/14 기준선과 같은 값 (AC3 16/16)
   - `.venv/bin/python -m eval.run --agent real --runs 3 --out runs/eval-1218` → 48회 중 48회, 무효 0. AC1 25/27, AC2 15/15, AC3 15/16, AC4 0건
 - 커밋 메시지 제안: `docs(eval): 48회 새 평가 결과를 README와 eval-results에 반영`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/18) 학생: 패키지 설치와 평가 48회를 승인, 결과를 보고받고 README 반영을 승인, 커밋 `42439a2`·`e8cc9a5`·push
+결정 (학생): 유지
 
 ### Task 19 — README: AI 검증 방법과 AC5 (2026-12-18)
 단계 보고 (Claude)
@@ -3158,8 +3158,24 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 - 가정: 검증 방법은 이 문서의 8절 기록과 커밋 순서를 근거로 썼다. AC5의 녹화 결과와 백업 `.ptx` 확인은 학생이 12/18에 답한 내용이고, Claude는 녹화나 Pro Tools 화면을 보지 않았다
 - 확인 방법과 기대 결과: `grep -c "채우기" README.md` → 0, `wc -w README.md` → 1500 이하
 - 커밋 메시지 제안: `docs(readme): AI 결과 검증 방법 추가, AC5 결과 반영`
-내가 확인한 것 (학생):
-결정 (학생):
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/18) 학생: AC5의 녹화 결과와 기준선을 돌리지 않은 사실을 직접 답함, 검증 방법의 문장을 고쳐 커밋 `e8cc9a5`·push
+결정 (학생): 고쳐서 유지. 정답표 문장은 보강하지 않는다
+
+### Task 18 — 실제 세션 시연, AC5 (2026-12-18)
+기록 (Claude. 시연과 녹화는 학생이 했고, Claude는 녹화와 Pro Tools 화면을 보지 않았다)
+- 녹화 (학생의 답): 실제 세션 복사본에서 끝까지 완주, 백업한 `.ptx`로 이전 상태가 열리는 것을 확인
+- 리허설 (12/14, R-20261214-0009): 누락 2개 → 0개, 되돌리기까지 (위 Task 20 기록)
+- 기준선은 실제 세션에서 돌리지 않았다
+내가 확인한 것 (학생): (학생 확인 후 요청으로 Claude가 기록, 12/18) 완주와 백업한 `.ptx` 열기를 직접 확인
+결정 (학생): 완료
+
+### Task 19 — 제출 전 점검 (2026-12-18)
+기록 (Claude)
+- GitHub에서 로그인 없이 새로 받은 사본(`e8cc9a5`)의 전체 테스트 → 193 passed, 1 deselected
+- 커밋 금지 파일 없음. README 720단어, `[채우기]` 0개
+- 통과 조건 커밋(`ebadf7d`, 12/13)이 평가 결과 커밋(`55e9b24` 12/14, `42439a2` 12/18)보다 먼저다
+내가 확인한 것 (학생): (학생 요청으로 Claude가 기록, 12/18) 영상과 LMS 제출은 학생이 한다
+결정 (학생): 완료 (제출 직전에 학생 지시로 미리 적음)
 
 ## 9. 메모 — 영상·README 재료
 
