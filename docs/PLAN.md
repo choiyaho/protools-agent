@@ -3136,6 +3136,31 @@ Claude는 정답표·응답 은행을 쓰지 않는다 (형식 질문에만 답�
 내가 확인한 것 (학생):
 결정 (학생):
 
+### Task 17 — 평가: 48회 새 평가 (2026-12-18)
+단계 보고 (Claude. 패키지 설치와 평가는 학생 승인을 받고 Claude가 실행했다)
+- 바뀐 파일: `README.md`(AC3, 질문 거절·누락 검사 횟수, 두 평가 설명), `docs/eval-results.md`(새 파일), `docs/PLAN.md`(이 기록). 코드·프롬프트·시나리오·SPEC은 고치지 않았다
+- 한 일: 커밋 `714f204`에서 전체 테스트와 평가 48회를 새로 돌렸다. AC1–AC4를 모두 통과했다. 7절의 "46회로 끝낸다"(12/14)는 이 평가로 대신한다 (표는 고치지 않았다)
+- 가정: 12/14의 결과 파일(`runs/eval-final2`)이 이 컴퓨터에 없어 E17 2회만 이어 돌릴 수 없었다. 한 번만 돌리고 나온 값을 그대로 쓰기로 먼저 정했다
+- 확인 방법과 기대 결과: `.venv/bin/pytest -q` → 193 passed, 1 deselected / `runs/eval-1218/summary.md`의 표와 `docs/eval-results.md`의 "결과" 표가 같다
+- 실제로 실행한 명령과 출력:
+  - `.venv/bin/pip install -r requirements.txt` (새 환경) → 설치됨, `pip check` 이상 없음
+  - `.venv/bin/pytest -q -rfE` → `193 passed, 1 deselected`
+  - `.venv/bin/python -m eval.run --agent baseline --runs 3 --out runs/eval-1218` → 12/14 기준선과 같은 값 (AC3 16/16)
+  - `.venv/bin/python -m eval.run --agent real --runs 3 --out runs/eval-1218` → 48회 중 48회, 무효 0. AC1 25/27, AC2 15/15, AC3 15/16, AC4 0건
+- 커밋 메시지 제안: `docs(eval): 48회 새 평가 결과를 README와 eval-results에 반영`
+내가 확인한 것 (학생):
+결정 (학생):
+
+### Task 19 — README: AI 검증 방법과 AC5 (2026-12-18)
+단계 보고 (Claude)
+- 바뀐 파일: `README.md`, `docs/PLAN.md` (이 기록)
+- 한 일: 학생 지시로 "AI systems used"에 검증 방법 5가지를 더했다. AC5 칸의 `[채우기]`를 학생의 답으로 채우고, 돌리지 않은 기준선 칸을 `–`로 바꿨다
+- 가정: 검증 방법은 이 문서의 8절 기록과 커밋 순서를 근거로 썼다. AC5의 녹화 결과와 백업 `.ptx` 확인은 학생이 12/18에 답한 내용이고, Claude는 녹화나 Pro Tools 화면을 보지 않았다
+- 확인 방법과 기대 결과: `grep -c "채우기" README.md` → 0, `wc -w README.md` → 1500 이하
+- 커밋 메시지 제안: `docs(readme): AI 결과 검증 방법 추가, AC5 결과 반영`
+내가 확인한 것 (학생):
+결정 (학생):
+
 ## 9. 메모 — 영상·README 재료
 
 - 효과적이었던 방법 후보:
